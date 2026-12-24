@@ -1,31 +1,35 @@
 'use strict';
-// Объёмная раскладка по родству: поколение задаёт высоту, супруги стоят рядом, дети под серединой своей пары.
-function kinLayout(P,mates){const n=P.length,U=[],key=new Map(),adj=P.map(()=>[]),add=(a,b,d)=>{adj[a].push([b,d]);adj[b].push([a,-d])};
+// Раскладка по родству: поколение задаёт этаж, порядок на этаже подобран так, чтобы линии не пересекались,
+// супруги стоят рядом, дети под своей парой. Готовая развёртка сворачивается в цилиндр вокруг деревни.
+function kinLayout(P,mates,arc=.82){const n=P.length,U=[],key=new Map(),adj=P.map(()=>[]),add=(a,b,d)=>{adj[a].push([b,d]);adj[b].push([a,-d])};
  const uni=a=>{const s=[...a].sort((x,y)=>x-y),k=s.join();if(!key.has(k)){key.set(k,U.length);U.push({p:s,k:[]})}return U[key.get(k)]};
  mates.forEach(m=>uni(m));P.forEach((x,i)=>{if(x.pa.length)uni(x.pa).k.push(i)});
  U.forEach(u=>{if(u.p[1]!=null)add(u.p[0],u.p[1],0);u.k.forEach(c=>u.p.forEach(p=>add(c,p,1)))});
- // поколения
- const G=Array(n).fill(null);for(let s=0;s<n;s++){if(G[s]!=null)continue;G[s]=s?Math.max(0,Math.round(P[s].y/1.3)):0;const q=[s];while(q.length){const a=q.shift();for(const[b,d]of adj[a])if(G[b]==null){G[b]=G[a]+d;q.push(b)}}}
- const lo=Math.min(...G),R0=[0,.8,1.9,2.9,3.6,4.1,4.5,4.8,5],X0=P.map((x,i)=>{const g=G[i]-lo,r=i?R0[Math.min(8,g)]:0,t=x.th*Math.PI/180;return[r*Math.sin(t)+.01*Math.sin(i*7.3),r*Math.cos(t)+.01*Math.cos(i*5.1)]});
- const lev=new Map();G.forEach((g,i)=>lev.has(g)?lev.get(g).push(i):lev.set(g,[i]));const pair=new Set(U.filter(u=>u.p[1]!=null).map(u=>u.p.join()));
- // несколько попыток с разным начальным порядком ветвей; берём ту, где пары ближе всего, а дети под родителями
- let best=null;const sh=k=>{let q=k*7919+1;return()=>(q=q*16807%2147483647)/2147483647},yg=i=>G[i]-lo;
- for(let tr=0;tr<8;tr++){const rn=sh(tr+1),X=X0.map(p=>p.slice());if(tr){const br=new Map(),root=i=>{const r=P[i].pa[0];return r==null?i:root(r)};X.forEach((p,i)=>{if(!i)return;const r=root(i);if(!br.has(r))br.set(r,(rn()-.5)*(tr>3?5:2.2));const t=br.get(r),c=Math.cos(t),n=Math.sin(t);[p[0],p[1]]=[p[0]*c-p[1]*n+(rn()-.5)*.6,p[0]*n+p[1]*c+(rn()-.5)*.6]})}
- mates.forEach(([a,b])=>{const[f,o]=P[b].pa.length?[b,a]:[a,b];if(!P[o].pa.length&&o){const z=Math.hypot(...X[f])||1;X[o]=[X[f][0]*(1+.5/z)+.3*(rn()-.5),X[f][1]*(1+.5/z)+.3*(rn()-.5)]}});
- const I=X.map(p=>[...p]);
- const N=420;for(let s=0;s<N;s++){const h=1-s/N,rp=Math.min(1,.25+1.5*s/N),F=X.map(()=>[0,0]),W=X.map(()=>0),push=(i,x,z,w)=>{F[i][0]+=x*w;F[i][1]+=z*w;W[i]+=w};
-  for(const u of U){const[a,b]=u.p,two=b!=null,m=two?[(X[a][0]+X[b][0])/2,(X[a][1]+X[b][1])/2]:X[a];
-   if(two){const dx=X[b][0]-X[a][0],dz=X[b][1]-X[a][1],d=Math.hypot(dx,dz)||.01,e=(d-1.3)/d/2,cw=1.3+2.2*(1-h);push(a,dx*e,dz*e,cw);push(b,-dx*e,-dz*e,cw)}
-   if(u.k.length){const c=[0,0];u.k.forEach(k=>{c[0]+=X[k][0]/u.k.length;c[1]+=X[k][1]/u.k.length});const ex=c[0]-m[0],ez=c[1]-m[1];u.p.forEach(p=>push(p,ex*.5,ez*.5,.9));u.k.forEach(k=>{push(k,-ex*.5,-ez*.5,.9);push(k,(m[0]-X[k][0])*.35,(m[1]-X[k][1])*.35,.5)})}}
-  X.forEach((p,i)=>push(i,I[i][0]-p[0],I[i][1]-p[1],.02+.05*h));
-  X.forEach((p,i)=>{if(W[i]){p[0]+=F[i][0]/W[i]*.55;p[1]+=F[i][1]/W[i]*.55}});
-  for(const l of lev.values())for(let k=0;k<2;k++)for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){const a=l[i],b=l[j],D=(pair.has([a,b].sort((x,y)=>x-y).join())?1.12:1.3)*rp;let dx=X[b][0]-X[a][0],dz=X[b][1]-X[a][1],d=Math.hypot(dx,dz);if(d<D){if(d<.001){dx=.01;dz=.007;d=.0122}const e=(D-d)/d/2;X[a][0]-=dx*e;X[a][1]-=dz*e;X[b][0]+=dx*e;X[b][1]+=dz*e}}
-  // чужой человек не стоит на линии пары
-  for(const u of U)if(u.p[1]!=null){const[a,b]=u.p;for(const c of lev.get(G[a])){if(c==a||c==b)continue;const mx=(X[a][0]+X[b][0])/2,mz=(X[a][1]+X[b][1])/2;let dx=X[c][0]-mx,dz=X[c][1]-mz,d=Math.hypot(dx,dz)||.01;const q=1.05*rp;if(d<q){X[c][0]+=dx/d*(q-d)*.6;X[c][1]+=dz/d*(q-d)*.6}}}
-  if(P.length){const o=X[0].slice();if(s%20==0)X.forEach(p=>{p[0]-=o[0];p[1]-=o[1]})}}
- let co=0;for(const u of U){const[a,b]=u.p,two=b!=null,m=two?[(X[a][0]+X[b][0])/2,(X[a][1]+X[b][1])/2]:X[a];if(two){const d=Math.hypot(X[a][0]-X[b][0],X[a][1]-X[b][1]);co+=6*Math.max(0,d-1.45)**2}u.k.forEach(k=>{co+=Math.max(0,Math.hypot(X[k][0]-m[0],X[k][1]-m[1])-.7*Math.sqrt(u.k.length))**2})}
- co+=.02*Math.max(...X.map(p=>Math.hypot(...p)))**2;if(!best||co<best.co)best={co,X,tr};if(co<4.5)break}
- const X=best.X;
- const Y=G.map(g=>(g-lo)*1.38+(g-lo?.04:0));
- return{pos:X.map((p,i)=>[p[0],Y[i],p[1]]),gen:G.map(g=>g-lo),uni:U}}
+ const G=Array(n).fill(null),grp=[];for(let s=0;s<n;s++){if(G[s]!=null)continue;const c=[s];G[s]=s?Math.max(0,Math.round((P[s].y||0)/1.3)):0;for(const a of c)for(const[b,d]of adj[a])if(G[b]==null){G[b]=G[a]+d;c.push(b)}grp.push(c)}
+ const lo=Math.min(...G),g=G.map(v=>v-lo),NL=Math.max(...g)+1,len=i=>Math.max(3,(P[i].n||'').length),gap=(a,b,m)=>Math.max(m?1.34:1.22,(len(a)+len(b))*.068+.32);
+ // цепочки супругов на одном этаже
+ const mt=P.map(()=>[]);U.forEach(u=>{if(u.p[1]!=null&&g[u.p[0]]==g[u.p[1]]){mt[u.p[0]].push(u.p[1]);mt[u.p[1]].push(u.p[0])}});
+ const comp=Array(n),CH=[];for(let s=0;s<n;s++){if(comp[s])continue;const c=[],q=[s],seen=new Set([s]);for(const a of q){c.push(a);for(const b of mt[a])if(!seen.has(b)){seen.add(b);q.push(b)}}
+  let m;const end=c.filter(i=>mt[i].length<2);if(c.length<3||c.every(i=>mt[i].length<3)){m=[];let a=end.length?end[0]:c[0],pr=-1;while(a!=null){m.push(a);const nx=mt[a].find(b=>b!=pr&&!m.includes(b));pr=a;a=nx}}else{const h=c.reduce((x,y)=>mt[y].length>mt[x].length?y:x),o=c.filter(i=>i!=h),k=o.length>>1;m=[...o.slice(0,k),h,...o.slice(k)]}
+  const o={m,g:g[s]};m.forEach(i=>comp[i]=o);CH.push(o)}
+ const offs=c=>{let x=0;c.o=[0];for(let i=1;i<c.m.length;i++){x+=gap(c.m[i-1],c.m[i],1);c.o.push(x)}c.w=x};CH.forEach(offs);
+ const X=Array(n).fill(0),mid=u=>u.p[1]!=null?(X[u.p[0]]+X[u.p[1]])/2:X[u.p[0]],par=P.map(()=>null),kid=P.map(()=>[]);U.forEach(u=>{u.k.forEach(k=>par[k]=u);if(u.k.length)u.p.forEach(p=>kid[p].push(u))});
+ // этаж: желаемые места с учётом порядка и минимальных промежутков
+ const place=(L,want)=>{const B=[];let s=0;L.forEach((c,i)=>{if(i){const p=L[i-1],un=par[p.m[p.m.length-1]]&&par[p.m[p.m.length-1]]==par[c.m[0]];s+=p.w+gap(p.m[p.m.length-1],c.m[0],0)+(un?0:.34)}c.s=s;const[v,w]=want(c);let b={v:v-s,w,c:[c]};while(B.length&&B[B.length-1].v>b.v){const q=B.pop();b={v:(q.v*q.w+b.v*b.w)/(q.w+b.w),w:q.w+b.w,c:[...q.c,...b.c]}}B.push(b)});B.forEach(b=>b.c.forEach(c=>c.m.forEach((i,k)=>X[i]=b.v+c.s+c.o[k])))};
+ const up=c=>{let s=0,w=0;c.m.forEach((i,k)=>{const u=par[i];if(u){s+=mid(u)-c.o[k];w++}});return[s,w]},dn=c=>{let s=0,w=0;new Set(c.m.flatMap(i=>kid[i])).forEach(u=>{const a=u.k.reduce((q,k)=>q+X[k],0)/u.k.length,o=u.p.reduce((q,p)=>q+c.o[c.m.indexOf(p)],0)/u.p.length;s+=(a-o)*1.4;w+=1.4});return[s,w]};
+ const solve=(O,T)=>{for(let t=0;t<T;t++){const f=l=>place(O[l],c=>{const[a,b]=up(c),[d,e]=dn(c),w=b+e;return w?[(a+d)/w,w]:[X[c.m[0]],.05]});for(let l=0;l<NL;l++)f(l);for(let l=NL-1;l>=0;l--)f(l)}};
+ const cost=()=>{let s=0,E=[];U.forEach(u=>{if(!u.k.length)return;const m=mid(u),xs=u.k.map(k=>X[k]);xs.forEach(x=>s+=Math.min(9,Math.max(0,Math.abs(x-m)-.62*(u.k.length-1)))*.8);E.push([g[u.k[0]],m,Math.min(m,...xs),Math.max(m,...xs),xs])});
+  for(let i=0;i<E.length;i++)for(let j=i+1;j<E.length;j++){const a=E[i],b=E[j];if(a[0]!=b[0])continue;for(const x of a[4])for(const y of b[4])if((x-y)*(a[1]-b[1])<0)s+=5;const o=Math.min(a[3],b[3])-Math.max(a[2],b[2]);if(o>0)s+=1.2+o*.5}return s+(Math.max(...X)-Math.min(...X))*.12};
+ // начальный порядок: обход семьи от корня; отец и его род слева, мать справа
+ let O=Array.from({length:NL},()=>[]);const done=new Set(),visit=c=>{if(done.has(c))return;done.add(c);const h=c.m.length/2;c.m.forEach((i,k)=>{if(k<h&&par[i])visit(comp[par[i].p[0]])});O[c.g].push(c);new Set(c.m.flatMap(i=>kid[i])).forEach(u=>u.k.forEach(k=>visit(comp[k])));c.m.forEach((i,k)=>{if(k>=h&&par[i])visit(comp[par[i].p[0]])})};CH.forEach(visit);
+ const init=o=>{o.forEach(L=>{let x=0;L.forEach(c=>{c.m.forEach((i,k)=>X[i]=x+c.o[k]);x+=c.w+1.6})})};init(O);solve(O,14);
+ const bary=(o,dir)=>{for(let q=0;q<3;q++){const ls=[...Array(NL).keys()];if(dir)ls.reverse();ls.forEach(l=>{const v=new Map(o[l].map(c=>{const[a,b]=up(c),[d,e]=dn(c),w=b+e;return[c,w?(a+d)/w+c.w/2:X[c.m[0]]+c.w/2]}));o[l].sort((a,b)=>v.get(a)-v.get(b));place(o[l],c=>[v.get(c)-c.w/2,1])})}};
+ const snap=()=>({O:O.map(l=>l.slice()),m:CH.map(c=>c.m.slice())}),back=s=>{O=s.O.map(l=>l.slice());CH.forEach((c,i)=>{c.m=s.m[i].slice();offs(c)})};
+ let best=cost(),bs=snap(),bx=X.slice(),sd=11;const rn=()=>(sd=sd*16807%2147483647)/2147483647;const take=()=>{const c=cost();if(c<best-1e-6){best=c;bs=snap();bx=X.slice();return 1}return 0},undo=()=>{back(bs);bx.forEach((v,i)=>X[i]=v)};
+ for(const d of[0,1]){bary(O,d);solve(O,10);take()||undo()}
+ let idle=0;for(let t=0;t<900&&idle<190;t++){const l=Math.floor(rn()*NL),L=O[l],r=rn();if(r<.34){const c=L[Math.floor(rn()*L.length)];if(c.m.length<2){continue}c.m.reverse();offs(c)}else if(L.length>1){const a=Math.floor(rn()*L.length),c=L.splice(a,1)[0],st=r<.7?a+(rn()<.5?-1:1):Math.floor(rn()*(L.length+1));L.splice(Math.max(0,Math.min(L.length,st)),0,c)}else continue;
+  if(rn()<.45)bary(O,rn()<.5);solve(O,4);if(take())idle=0;else{undo();idle++}}
+ solve(O,30);take()||undo();
+ const W=Math.max(...X)-Math.min(...X)+2.6,R=Math.max(4.2,W/(2*Math.PI*arc)),x0=X[0],flat=X.map((x,i)=>[x-x0,g[i]*1.62]);
+ return{flat,R,pos:flat.map(([x,y])=>[R*Math.sin(x/R),y,R*Math.cos(x/R)]),gen:g,uni:U,cost:best}}
 if(typeof module!='undefined')module.exports=kinLayout;
