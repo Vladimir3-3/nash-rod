@@ -33,7 +33,7 @@ async function send(){const t=draft.trim(),b=q('.snd'),p=me();if(!t&&!pic||b.dis
  const c=q('.snd');if(c){c.disabled=false;q('form').classList.remove('go');if(matchMedia('(hover:hover)').matches)q('textarea').focus()}}
 // кто сегодня может писать: без тех, кого уже нет
 const hint=x=>{const p=x.d.pa.map(k=>P(k)?.n).filter(Boolean);return p.length?'Родители: '+p.join(' и '):(m=>m.length?'Пара: '+m.join(', '):'')(RAW.filter(z=>z.kind=='person'&&(x.d.mt.includes(z.id)||z.d.mt.includes(x.id))).map(z=>z.d.n))};
-function folk(){const past=new Set(PG.past||[]);return RAW.filter(x=>x.kind=='person'&&!past.has(x.id)&&!/\d\s*[–—-]\s*(около\s*)?\d/.test(x.d.yr||'')).sort((a,b)=>nm(a.d).localeCompare(nm(b.d),'ru'))}
+function folk(){return RAW.filter(x=>x.kind=='person'&&!isPast(x.id,x.d)).sort((a,b)=>nm(a.d).localeCompare(nm(b.d),'ru'))}
 const find=(t,d)=>{const f=q=>q.toLowerCase().replace(/ё/g,'е'),h=f(nm(d));return f(t.trim()).split(/\s+/).every(w=>h.includes(w))};
 function choose(){view='who';const A=folk();
  D.innerHTML=`<div class="cw"><header><h2>Кто вы?</h2><button class="b" data-bk>Назад</button></header><div class="fd"><input type="search" placeholder="Найти по имени" aria-label="Найти по имени"></div><div class="cl2 pk">${A.map(x=>`<button data-me="${x.id}">${av(x.id)}<span>${esc(nm(x.d))}<small>${esc(hint(x))}</small></span></button>`).join('')}<p class="em" hidden>Никого не нашли.</p><p class="nt">Нет себя в списке? Закройте чат, откройте карточку родителя, супруга или ребёнка и нажмите «Добавить родню».</p></div></div>`;L=null;
