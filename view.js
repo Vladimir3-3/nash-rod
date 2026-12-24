@@ -5,15 +5,20 @@ const place=(k,d,ax,an)=>{const m=S.get(k);if(!m)return;const n=k-i;m.style.tran
 const all=(d,ax,an)=>S.forEach((_,k)=>place(k,d,ax,an));
 function render(){for(const[k,m]of S)if(Math.abs(k-i)>1){m.remove();S.delete(k)}
  for(const k of[i,i+1,i-1])if(LS[k]&&!S.has(k)){const b=document.createElement('div'),m=new Image();b.className='vi';m.alt=LS[k].t||'Семейное фото';m.draggable=false;m.src=LS[k].u;b.append(m);S.set(k,b);T.append(b)}
- all(0,'x');S.forEach((m,k)=>m.setAttribute('aria-hidden',k!=i));C.textContent=LS[i].t||'';q('.vn').textContent=LS.length>1?`${i+1} из ${LS.length}`:'';q('.vp').hidden=!i;q('.vx').hidden=i>=LS.length-1}
+ all(0,'x');S.forEach((m,k)=>m.setAttribute('aria-hidden',k!=i));C.textContent=LS[i].t||'';q('.vn').textContent=LS.length>1?`${i+1} из ${LS.length}`:'';q('.vp').hidden=!i;const a=LS[i].act,z=q('.va');z.hidden=!a;z.disabled=false;z.textContent=a?.label||'';delete z.dataset.ok;q('.vx').hidden=i>=LS.length-1}
 const settle=()=>{if(busy){clearTimeout(busy.t);const f=busy.f;busy=null;f()}};
 function go(n,ax='x'){settle();if(!LS[i+n]){all(0,ax,true);return}
  const f=()=>{i+=n;render()};if(calm)return f();
  S.forEach((m,k)=>{const z=k-i-n,v=`calc(${z*100}% + ${z*24}px)`;m.style.transition='transform .28s cubic-bezier(.22,.7,.25,1)';m.style.transform=ax=='y'?`translate3d(0,${v},0)`:`translate3d(${v},0,0)`});busy={f,t:setTimeout(()=>{busy=null;f()},290)}}
+// кнопка под своим снимком: сменить портрет или удалить фото
+async function act(){const z=q('.va'),x=LS[i],a=x?.act;if(!a||z.disabled)return;if(a.ask&&!z.dataset.ok){z.dataset.ok=1;z.textContent=a.ask;return}
+ if(!a.drop){close();return a.run()}
+ z.disabled=true;z.textContent='Удаляем…';try{await a.run()}catch(e){z.disabled=false;delete z.dataset.ok;z.textContent=a.label;C.textContent=e.message;return}
+ if(!on)return;settle();const k=LS.indexOf(x);if(k<0)return;LS.splice(k,1);if(!LS.length)return close();if(i>k||i>=LS.length)i--;S.forEach(m=>m.remove());S.clear();render()}
 const restore=()=>{if(!back)return;back.els.forEach(([e,y])=>{if(e.scrollTop!=y)e.scrollTop=y});if(Math.abs(scrollY-back.y)>1)scrollTo({top:back.y,behavior:'instant'})};
 function hide(){if(!on)return;on=false;settle();g=null;D.close();if(!back.nos)document.documentElement.classList.remove('nos');restore();requestAnimationFrame(()=>{restore();requestAnimationFrame(restore)});S.forEach(m=>m.remove());S.clear()}
 function close(){if(!on)return;hide();if(pushed){pushed=false;skip=true;history.back()}}
-function build(){D=document.createElement('dialog');D.id='vw';D.setAttribute('aria-label','Просмотр фото');D.innerHTML='<div class="vt"></div><p class="vc"><b></b><span class="vn"></span></p><button class="vp" aria-label="Предыдущее фото"><svg viewBox="0 0 20 20"><path d="M12.500 4l-6 6 6 6"/></svg></button><button class="vx" aria-label="Следующее фото"><svg viewBox="0 0 20 20"><path d="M7.500 4l6 6-6 6"/></svg></button><button class="vz">Закрыть</button>';document.body.append(D);T=q('.vt');C=q('.vc b');
+function build(){D=document.createElement('dialog');D.id='vw';D.setAttribute('aria-label','Просмотр фото');D.innerHTML='<div class="vt"></div><p class="vc"><b></b><span class="vn"></span></p><button class="vp" aria-label="Предыдущее фото"><svg viewBox="0 0 20 20"><path d="M12.500 4l-6 6 6 6"/></svg></button><button class="vx" aria-label="Следующее фото"><svg viewBox="0 0 20 20"><path d="M7.500 4l6 6-6 6"/></svg></button><button class="va"></button><button class="vz">Закрыть</button>';document.body.append(D);T=q('.vt');C=q('.vc b');q('.va').addEventListener('click',act);
  q('.vz').addEventListener('click',close);q('.vz').addEventListener('touchend',e=>{const t=e.changedTouches[0],r=e.currentTarget.getBoundingClientRect();if(t.clientX<r.left-12||t.clientX>r.right+12||t.clientY<r.top-12||t.clientY>r.bottom+12)return;e.preventDefault();close()});q('.vp').addEventListener('click',()=>go(-1));q('.vx').addEventListener('click',()=>go(1));D.addEventListener('cancel',e=>{e.preventDefault();close()});
  D.addEventListener('keydown',e=>{const n={ArrowRight:1,ArrowDown:1,PageDown:1,ArrowLeft:-1,ArrowUp:-1,PageUp:-1}[e.key];if(n){e.preventDefault();go(n,/Up|Down/.test(e.key)?'y':'x')}});
  D.addEventListener('wheel',e=>{if(e.ctrlKey||zoomed())return;e.preventDefault();const d=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX;if(Math.abs(d)<8||e.timeStamp-wt<480)return;wt=e.timeStamp;go(d>0?1:-1,Math.abs(e.deltaY)>Math.abs(e.deltaX)?'y':'x')},{passive:false});
