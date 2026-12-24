@@ -1,0 +1,105 @@
+// Логика сайта. q(sql, params) выполняет запрос, tx(f) - транзакцию, st - хранилище файлов.
+type Q = (s: string, p?: unknown[]) => Promise<any[]>;
+export type Env = { q: Q; tx: <T>(f: (q: Q) => Promise<T>) => Promise<T>; st: { put(p: string, b: Uint8Array): Promise<void>; sign(p: string[], sec: number): Promise<Record<string, string>> }; ip: string };
+export class Err extends Error { constructor(public code: number, m: string) { super(m) } }
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const rnd = (n = 32) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const str = (v: unknown, n: number) => { if (v == null) return ""; if (typeof v != "string" || v.length > n) throw new Err(400, "Слишком длинный текст"); return v.trim() };
+const num = (v: unknown, a: number, b: number) => { const x = Number(v); if (!Number.isFinite(x)) throw new Err(400, "Неверное число"); return Math.min(b, Math.max(a, x)) };
+const list = (v: unknown, n: number) => { if (v == null) return []; if (!Array.isArray(v) || v.length > n) throw new Err(400, "Слишком длинный список"); return v };
+const file = (v: unknown) => { const s = str(v, 80); if (s && !/^[\w-]+(\/[\w-]+)?$/.test(s)) throw new Err(400, "Неверное имя файла"); return s };
+const ID = /^[\w-]{1,40}$/;
+const col = (v: unknown) => /^[gspkwq]$/.test(String(v)) ? String(v) : "w";
+export function clean(kind: string, d: any) {
+  if (!d || typeof d != "object") throw new Err(400, "Нет данных");
+  const ids = (v: unknown, m: number) => list(v, m).map(String).filter((x) => ID.test(x));
+  if (kind == "person") {
+    const n = str(d.n, 60); if (!n) throw new Err(400, "Впишите имя");
+    return { n, o: str(d.o, 60), f: str(d.f, 60), k: str(d.k, 120), c: col(d.c), th: num(d.th, -720, 720), r: num(d.r, 0, 6), y: num(d.y, -1, 14), ph: file(d.ph), yr: str(d.yr, 120), pl: str(d.pl, 160), st: list(d.st, 40).map((x) => str(x, 6000)).filter(Boolean), aw: list(d.aw, 40).map((x) => [str(x?.[0], 40), str(x?.[1], 300)]), dc: list(d.dc, 30).map(file).filter(Boolean), src: str(d.src, 400), s: str(d.s, 60), pa: ids(d.pa, 2), mt: ids(d.mt, 8), kc: Math.round(num(d.kc || 0, 0, 30)) };
+  }
+  if (kind == "photo") { const i = file(d.i); if (!i) throw new Err(400, "Нет фото"); return { i, t: str(d.t, 120), c: str(d.c, 600), w: !!d.w, o: /^[\d.]+% [\d.]+%$/.test(d.o || "") ? d.o : "", p: ids(d.p, 40) } }
+  if (kind == "memo") { const t = str(d.t, 4000), p = ids([d.p], 1)[0]; if (!t || !p) throw new Err(400, "Напишите воспоминание"); return { p, t, by: str(d.by, 40) } }
+  if (kind == "event") { const y = str(d.y, 12), t = str(d.t, 600); if (!y || !t) throw new Err(400, "Впишите год и событие"); return { y, c: d.c ? col(d.c) : "", t } }
+  throw new Err(400, "Неизвестный тип");
+}
+const get = async (q: Q, k: string) => (await q("select v from rod.settings where k=$1", [k]))[0]?.v;
+const set = (q: Q, k: string, v: unknown) => q("insert into rod.settings(k,v) values($1,$2::text::jsonb) on conflict(k) do update set v=excluded.v", [k, JSON.stringify(v)]);
+async function urls(e: Env, want: string[]) {
+  const c = await get(e.q, "signed"), now = Date.now(), ok = c && c.exp > now + 864e5, u: Record<string, string> = ok ? c.u : {}, miss = want.filter((p) => !u[p]);
+  if (miss.length) { Object.assign(u, await e.st.sign(miss, 7 * 86400)); await set(e.q, "signed", { exp: ok ? c.exp : now + 7 * 864e5, u }) }
+  return Object.fromEntries(want.map((p) => [p, u[p]]));
+}
+const files = (it: any[], page: any) => { const s = new Set<string>(Object.keys(page?.al || {})); for (const x of it) { const d = x.d; if (d.ph) { s.add(d.ph + ".jpg"); s.add(d.ph + "-t.jpg") } (d.dc || []).forEach((f: string) => s.add(f + ".jpg")); if (d.i) s.add(d.i + ".jpg") } return [...s] };
+async function newSession(q: Q, name: string, admin: boolean) { const t = rnd(); await q("insert into rod.sessions(token,name,admin) values($1,$2,$3)", [await sha(t), name, admin]); return { t, name, admin } }
+const pass = (v: unknown) => { const s = typeof v == "string" ? v : ""; if (s.length < 8 || s.length > 72) throw new Err(400, "Пароль: от 8 до 72 знаков"); return s };
+const who = (v: unknown) => { const s = str(v, 40); if (!s) throw new Err(400, "Впишите своё имя"); return s };
+async function limit(e: Env) {
+  await e.q("delete from rod.tries where at<now()-interval '1 hour'");
+  const r = (await e.q("select count(*) filter (where ip=$1 and at>now()-interval '15 minutes')::int a, count(*)::int b from rod.tries", [await sha(e.ip)]))[0];
+  if (r.a >= 10 || r.b >= 200) throw new Err(429, "Слишком много попыток. Подождите 15 минут.");
+}
+const fail = async (e: Env) => { await e.q("insert into rod.tries(ip) values($1)", [await sha(e.ip)]) };
+export async function run(e: Env, b: any): Promise<any> {
+  const { q } = e, a = b?.a;
+  if (a == "status") return { ready: !!(await get(q, "pass")) };
+  if (a == "setup") {
+    await limit(e); const k = await get(q, "setup");
+    if (!k || k !== await sha(String(b.key || ""))) { await fail(e); throw new Err(403, "Ссылка для настройки уже использована или неверна") }
+    const p = pass(b.password), n = who(b.name);
+    return e.tx(async (q) => { const h = (await q("select extensions.crypt($1, extensions.gen_salt('bf',11)) h", [p]))[0].h; await set(q, "pass", h); await q("delete from rod.settings where k='setup'"); await q("delete from rod.sessions"); return newSession(q, n, true) });
+  }
+  if (a == "login") {
+    await limit(e); const n = who(b.name), h = await get(q, "pass"); if (!h) throw new Err(409, "Пароль ещё не задан");
+    const ok = (await q("select extensions.crypt($1,$2)=$2 ok", [String(b.password || "").slice(0, 72), h]))[0].ok; if (!ok) { await fail(e); throw new Err(403, "Пароль не подошёл") }
+    return newSession(q, n, false);
+  }
+  const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '180 days' returning name,admin", [await sha(String(b.t))]))[0] : null;
+  if (!s) throw new Err(401, "Войдите ещё раз");
+  if (a == "logout") { await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
+  if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "upload") {
+    const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
+    const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
+    const base = b.base ? file(b.base) : "u/" + rnd(10); if (!/^u\/[0-9a-f]{20}$/.test(base)) throw new Err(400, "Неверное имя файла");
+    await e.st.put(base + (b.thumb ? "-t" : "") + ".jpg", bin); return { base };
+  }
+  if (a == "save") {
+    const it = list(b.items, 12); if (!it.length) throw new Err(400, "Нечего сохранять"); const g = rnd(8);
+    return e.tx(async (q) => {
+      for (const x of it) {
+        if (!ID.test(String(x.id))) throw new Err(400, "Неверный номер");
+        const o = (await q("select kind,d,rev,gone from rod.items where id=$1 for update", [x.id]))[0];
+        if (o ? o.gone || o.rev !== x.rev : x.rev) throw new Err(409, "Эту карточку только что изменил кто-то ещё. Обновите страницу и повторите.");
+        if (o && x.gone) { await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); continue }
+        const kind = o ? o.kind : String(x.kind), c: any = clean(kind, x.d); if (kind == "memo") c.by = o ? o.d.by : s.name; const d = JSON.stringify(c);
+        if (o) await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1", [x.id, d]);
+        else await q("insert into rod.items(id,kind,ord,d) values($1,$2,(select coalesce(max(ord),0)+1 from rod.items),$3::text::jsonb)", [x.id, kind, d]);
+        await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)", [g, s.name, x.id, kind, o ? JSON.stringify(o.d) : null, d]);
+      }
+      return { g };
+    });
+  }
+  if (a == "log") return { log: await q("select id,g,at,who,item,kind,before,after from rod.log order by id desc limit 150") };
+  if (a == "undo") {
+    const g = rnd(8);
+    return e.tx(async (q) => {
+      const r = await q("select * from rod.log where g=$1 order by id desc", [String(b.g)]); if (!r.length) throw new Err(404, "Правка не найдена");
+      for (const x of r) {
+        const o = (await q("select d,gone from rod.items where id=$1 for update", [x.item]))[0]; if (!o) continue;
+        if (x.before) await q("update rod.items set d=$2::text::jsonb,gone=false,rev=rev+1 where id=$1", [x.item, JSON.stringify(x.before)]); else await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.item]);
+        await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)", [g, s.name, x.item, x.kind, o.gone ? null : JSON.stringify(o.d), x.before ? JSON.stringify(x.before) : null]);
+      }
+      return { g };
+    });
+  }
+  if (a == "import") {
+    if (!s.admin) throw new Err(403, "Нет прав"); if ((await q("select 1 from rod.items limit 1")).length) throw new Err(409, "Древо уже заполнено");
+    return e.tx(async (q) => { let n = 0; for (const x of list(b.items, 500)) { if (!ID.test(String(x.id))) throw new Err(400, "Неверный номер"); await q("insert into rod.items(id,kind,ord,d) values($1,$2,$3,$4::text::jsonb)", [x.id, x.kind, ++n, JSON.stringify(clean(x.kind, x.d))]) } await set(q, "page", b.page); return { n } });
+  }
+  if (a == "password") {
+    if (!s.admin) throw new Err(403, "Пароль меняет только владелец древа"); const p = pass(b.password);
+    return e.tx(async (q) => { const h = (await q("select extensions.crypt($1, extensions.gen_salt('bf',11)) h", [p]))[0].h; await set(q, "pass", h); await q("delete from rod.sessions where token<>$1", [await sha(b.t)]); return {} });
+  }
+  throw new Err(400, "Неизвестный запрос");
+}

@@ -1,0 +1,16 @@
+create schema if not exists rod;
+create extension if not exists pgcrypto with schema extensions;
+create table rod.settings(k text primary key, v jsonb not null);
+create table rod.sessions(token text primary key, name text not null, admin boolean not null default false, created timestamptz not null default now(), seen timestamptz not null default now());
+create table rod.tries(ip text not null, at timestamptz not null default now());
+create index on rod.tries(at);
+create table rod.items(id text primary key, kind text not null check (kind in ('person','photo','event','memo')), ord double precision not null default 0, d jsonb not null, rev int not null default 1, gone boolean not null default false);
+create table rod.log(id bigint generated always as identity primary key, g text not null, at timestamptz not null default now(), who text not null, item text not null, kind text not null, before jsonb, after jsonb);
+create index on rod.log(g);
+alter table rod.settings enable row level security;
+alter table rod.sessions enable row level security;
+alter table rod.tries enable row level security;
+alter table rod.items enable row level security;
+alter table rod.log enable row level security;
+revoke all on schema rod from public;
+revoke all on all tables in schema rod from public;
