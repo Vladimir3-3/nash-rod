@@ -71,4 +71,4 @@ function kinLayout(P,mates){const n=P.length,U=[],key=new Map(),adj=P.map(()=>[]
  const X=best.X;
  const Y=G.map(g=>(g-lo)*1.38+(g-lo?.04:0));
  return{pos:X.map((p,i)=>[p[0],Y[i],p[1]]),gen:G.map(g=>g-lo),uni:U}}
-if(typeof module!='undefined')module.exports=kinLayout;
+if(typeof module!='undefined')module.exports=kinLayout,module.exports.flat=kinFlat;
