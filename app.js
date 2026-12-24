@@ -61,7 +61,7 @@ const near=(t,c)=>{let d=(t-c)%360;if(d>180)d-=360;if(d<-180)d+=360;return c+d};
 const fit=(w,h,pw,ph)=>Math.max(h/(.768*ph/H),w/(.768*pw/H));
 let vil=false;const AM=()=>VC.R?Math.max(0,VC.w/2/VC.R/rad-(wide?26:15)):1e9,lim=a=>Math.min(AM(),Math.max(-AM(),a));
 function home(k,first){fam=k;vil=false;hot=false;va=vt=0;VC=vw(k?FA[k][1]:'');const V=VC;goal.t=k?5:8;goal.ox=0;[goal.x,goal.z]=V.BX;let a=0;
- if(k){const h=V.top;goal.y=h/2;base=fit(Math.min(V.w+2.2,wide?99:6.7),h+2.5,W*(wide?.72:1),H*(wide?.68:.6));base=Math.max(base,wide?10:8.6);goal.oy=wide?H*.05:H*.03}
+ if(k){const h=V.top;goal.y=h/2;base=fit(Math.min(V.w+2.2,wide?14:6.7),h+2.5,W*(wide?.72:1),H*(wide?.68:.6));base=Math.max(base,wide?10:8.6);goal.oy=wide?H*.05:H*.03}
  else{const n=new Map();V.face.forEach((f,i)=>n.set(f,(n.get(f)||0)+(NO[i].ph?1:.2)));a=(first||!null?[...n].sort((x,y)=>y[1]-x[1])[0]?.[0]/rad||0:null);goal.y=V.top*.5-(wide?.15:.4);base=V.RM*.62+fit(wide?11:6.8,V.top+2.4,W*(wide?.8:1),H*(wide?.84:.7));goal.oy=wide?H*.02:H*.03}
  cur.a=near(cur.a,a);goal.a=a;if(!k)last0=a;zoom=1;goal.d=V.R+base;place();document.querySelectorAll('#fam button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}
 let last0=0,moveT=0;function place(){moveT=performance.now();for(const n of ST){const p=VC.P.get(n.i);n.go=p?1:0;if(p){n.q=p;if(n.on<.04)n.p=p.slice()}}LN.forEach(l=>l.go=VC.uni.has(l.u)&&(l.k==null||VC.P.has(l.k))?1:0)}
