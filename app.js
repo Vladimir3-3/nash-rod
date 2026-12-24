@@ -1,6 +1,6 @@
 'use strict';
 const API='https://ekpweweshtjggxoglblr.supabase.co/functions/v1/rod',KEY='rod-token';
-const C={g:'#ffbd98',s:'#eef1fb',p:'#a9c8ff',k:'#ffdc93',w:'#ffffff',q:'#9fe0cf'},rad=Math.PI/180,$=i=>document.getElementById(i);
+const C={g:'#ffbd98',s:'#eef1fb',p:'#a9c8ff',k:'#ffdc93',w:'#ffffff',q:'#9fe0cf',v:'#c3e88d'},rad=Math.PI/180,$=i=>document.getElementById(i);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mem={get(){try{return localStorage.getItem(KEY)||sessionStorage.getItem(KEY)}catch{return mem.v}},set(v){mem.v=v;try{sessionStorage.removeItem(KEY);v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}},keep(on){const t=mem.get();try{if(on||!t)mem.set(t);else{sessionStorage.setItem(KEY,t);localStorage.removeItem(KEY)}}catch{}}};let ME=null;
 const note={get(){try{return sessionStorage.getItem('rod-open')}catch{return null}},set(v){try{v?sessionStorage.setItem('rod-open',v):sessionStorage.removeItem('rod-open')}catch{}}};
@@ -49,7 +49,7 @@ function vw(c){if(VW[c])return VW[c];let ids,P,R=0,BX=[0,0],RM=1,F=null,face=new
  const on=new Set(ids),uni=new Set(UN.map((u,i)=>i).filter(i=>UN[i].p.every(p=>on.has(p))));return VW[c]={ids,P,R,BX,RM,F,face,w,uni,top:Math.max(...[...P.values()].map(p=>p[1]))}}
 let VC=vw('');
 // у каждой семьи свой цвет линий: оттенок рода, соседние семьи различаются
-const HUE={g:14,s:276,p:216,k:45,q:164,w:334},hx=(h,s,l)=>{const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)},UC=UN.map(()=>'#ffffff');{const cnt={};UN.map((u,i)=>[u,i]).filter(x=>x[0].k.length).sort((a,b)=>FU.gen[b[0].p[0]]-FU.gen[a[0].p[0]]||FU.x[a[0].p[0]]-FU.x[b[0].p[0]]).forEach(([u,i])=>{const c=NO[u.k[0]].c,q=cnt[c]=(cnt[c]||0)+1,o=[0,34,-32,62,-58,18,-16][(q-1)%7];const hu=(HUE[c]+o+360)%360,bl=hu>205&&hu<290;UC[i]=hx(hu,bl?1:.88,(bl?.78:.68)+[0,.05,-.02][q%3])})}
+const HUE={g:14,s:276,p:216,k:45,q:164,v:92,w:334},hx=(h,s,l)=>{const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return'#'+f(0)+f(8)+f(4)},UC=UN.map(()=>'#ffffff');{const cnt={};UN.map((u,i)=>[u,i]).filter(x=>x[0].k.length).sort((a,b)=>FU.gen[b[0].p[0]]-FU.gen[a[0].p[0]]||FU.x[a[0].p[0]]-FU.x[b[0].p[0]]).forEach(([u,i])=>{const c=NO[u.k[0]].c,q=cnt[c]=(cnt[c]||0)+1,o=[0,34,-32,62,-58,18,-16][(q-1)%7];const hu=(HUE[c]+o+360)%360,bl=hu>205&&hu<290;UC[i]=hx(hu,bl?1:.88,(bl?.78:.68)+[0,.05,-.02][q%3])})}
 const ucol=ps=>UC[ukey.get([...ps].sort((a,b)=>a-b).join())]||'#ffffff';
 const full=a=>[a.n,a.o,a.f].filter(Boolean).join(' '),star=(c,q)=>`<svg viewBox="0 0 44 44" aria-hidden="true">${spark(22,22,q||20,c)}</svg>`,ava=a=>`<span class="av${a.bk?' bk':''}">${a.ph?`<img src="${im(a.ph+'-t')}" alt="" loading="lazy">`:star(a.h)}</span>`,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const stage=$('stage'),ov=$('ov'),who=$('who');

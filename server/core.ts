@@ -10,7 +10,7 @@ const num = (v: unknown, a: number, b: number) => { const x = Number(v); if (!Nu
 const list = (v: unknown, n: number) => { if (v == null) return []; if (!Array.isArray(v) || v.length > n) throw new Err(400, "Слишком длинный список"); return v };
 const file = (v: unknown) => { const s = str(v, 80); if (s && !/^[\w-]+(\/[\w-]+)?$/.test(s)) throw new Err(400, "Неверное имя файла"); return s };
 const ID = /^[\w-]{1,40}$/;
-const col = (v: unknown) => /^[gspkwq]$/.test(String(v)) ? String(v) : "w";
+const col = (v: unknown) => /^[gspkwqv]$/.test(String(v)) ? String(v) : "w";
 export function clean(kind: string, d: any) {
   if (!d || typeof d != "object") throw new Err(400, "Нет данных");
   const ids = (v: unknown, m: number) => list(v, m).map(String).filter((x) => ID.test(x));

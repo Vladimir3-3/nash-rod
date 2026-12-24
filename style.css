@@ -4,7 +4,7 @@
 @font-face{font-family:Onest;font-weight:400;font-display:swap;src:url(fonts/onest-latin-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
 @font-face{font-family:Onest;font-weight:500;font-display:swap;src:url(fonts/onest-cyrillic-500.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:Onest;font-weight:500;font-display:swap;src:url(fonts/onest-latin-500.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
-:root{color-scheme:dark;--bg:#070a13;--deep:#0b1120;--ink:#f6f1e7;--soft:#a8b1c6;--line:#ffffff1c;--gold:#efcf98;--g:#ffbd98;--s:#eef1fb;--p:#a9c8ff;--k:#ffdc93;--w:#fff;--q:#9fe0cf}
+:root{color-scheme:dark;--bg:#070a13;--deep:#0b1120;--ink:#f6f1e7;--soft:#a8b1c6;--line:#ffffff1c;--gold:#efcf98;--g:#ffbd98;--s:#eef1fb;--p:#a9c8ff;--k:#ffdc93;--w:#fff;--q:#9fe0cf;--v:#c3e88d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.62 Onest,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-family:Forum,"Times New Roman",serif;font-weight:400;line-height:1.06;margin:0;text-wrap:balance}
