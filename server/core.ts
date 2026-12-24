@@ -50,11 +50,11 @@ export async function run(e: Env, b: any): Promise<any> {
     return e.tx(async (q) => { const h = (await q("select extensions.crypt($1, extensions.gen_salt('bf',11)) h", [p]))[0].h; await set(q, "pass", h); await q("delete from rod.settings where k='setup'"); await q("delete from rod.sessions"); return newSession(q, n, true) });
   }
   if (a == "login") {
-    await limit(e); const n = who(b.name), h = await get(q, "pass"); if (!h) throw new Err(409, "Пароль ещё не задан");
+    await limit(e); const n = str(b.name, 40) || "Гость", h = await get(q, "pass"); if (!h) throw new Err(409, "Пароль ещё не задан");
     const ok = (await q("select extensions.crypt($1,$2)=$2 ok", [String(b.password || "").slice(0, 72), h]))[0].ok; if (!ok) { await fail(e); throw new Err(403, "Пароль не подошёл") }
     return newSession(q, n, false);
   }
-  const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '180 days' returning name,admin", [await sha(String(b.t))]))[0] : null;
+  const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '180 days' returning name,admin,p", [await sha(String(b.t))]))[0] : null;
   if (!s) throw new Err(401, "Войдите ещё раз");
   if (a == "logout") { await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
   if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, items, page, urls: await urls(e, files(items, page)) } }
@@ -80,6 +80,30 @@ export async function run(e: Env, b: any): Promise<any> {
       return { g };
     });
   }
+  if (a == "iam") {
+    const o = ID.test(String(b.p)) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [b.p]))[0]; if (!o) throw new Err(400, "Этого человека уже нет в древе. Обновите страницу.");
+    const name = [o.d.n, o.d.f].filter(Boolean).join(" ").slice(0, 40); await q("update rod.sessions set p=$2,name=$3 where token=$1", [await sha(b.t), b.p, name]); return { me: { ...s, name, p: b.p } };
+  }
+  // Общий чат. v растёт при каждом сообщении и удалении, по нему открытые страницы забирают только новое.
+  if (a == "chat") {
+    const v = Math.max(0, Math.floor(Number(b.v) || 0)), old = Math.max(0, Math.floor(Number(b.before) || 0)), F = "id::int id,v::int v,at,who,p,t,i,r,gone", N = 40;
+    const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
+    const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
+    return { v: top, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+  }
+  if (a == "say") {
+    const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");
+    if (!/^[\w-]{8,40}$/.test(k)) throw new Err(400, "Неверный номер"); if (i && !/^u\/[0-9a-f]{20}$/.test(i)) throw new Err(400, "Неверное имя файла");
+    return e.tx(async (q) => {
+      await q("select pg_advisory_xact_lock(720301)");
+      if ((await q("select count(*)::int n from rod.chat where p=$1 and at>now()-interval '1 minute'", [p]))[0].n >= 30) throw new Err(429, "Слишком много сообщений подряд. Подождите минуту.");
+      await q("insert into rod.chat(k,who,p,t,i,r) values($1,$2,$3,$4,$5,$6) on conflict(k) do nothing", [k, s.name, p, t, i, num(b.r || 1, .2, 5)]); return {};
+    });
+  }
+  if (a == "unsay") return e.tx(async (q) => {
+    await q("select pg_advisory_xact_lock(720301)");
+    const r = await q("update rod.chat set gone=true,t='',i='',v=nextval('rod.chat_v') where id=$1 and not gone and ($2 or p=$3) returning id", [Math.floor(Number(b.id) || 0), !!s.admin, s.p || '']); if (!r.length) throw new Err(403, "Можно удалить только своё сообщение"); return {};
+  });
   if (a == "log") return { log: await q("select id,g,at,who,item,kind,before,after from rod.log order by id desc limit 150") };
   if (a == "undo") {
     const g = rnd(8);
