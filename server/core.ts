@@ -42,7 +42,7 @@ async function limit(e: Env) {
 const fail = async (e: Env) => { await e.q("insert into rod.tries(ip) values($1)", [await sha(e.ip)]) };
 export async function run(e: Env, b: any): Promise<any> {
   const { q } = e, a = b?.a;
-  if (a == "status") return { ready: !!(await get(q, "pass")) };
+  if (a == "status") return { ready: !!(await get(q, "pass")), lock: !!(await get(q, "lock")) };
   if (a == "setup") {
     await limit(e); const k = await get(q, "setup");
     if (!k || k !== await sha(String(b.key || ""))) { await fail(e); throw new Err(403, "Ссылка для настройки уже использована или неверна") }
@@ -50,11 +50,24 @@ export async function run(e: Env, b: any): Promise<any> {
     return e.tx(async (q) => { const h = (await q("select extensions.crypt($1, extensions.gen_salt('bf',11)) h", [p]))[0].h; await set(q, "pass", h); await q("delete from rod.settings where k='setup'"); await q("delete from rod.sessions"); return newSession(q, n, true) });
   }
   if (a == "login") {
-    await limit(e); const n = str(b.name, 40) || "Гость", h = await get(q, "pass"); if (!h) throw new Err(409, "Пароль ещё не задан");
+    if (await get(q, "lock")) throw new Err(403, "Вход по общему паролю закрыт. Попросите личную ссылку."); await limit(e); const n = str(b.name, 40) || "Гость", h = await get(q, "pass"); if (!h) throw new Err(409, "Пароль ещё не задан");
     const ok = (await q("select extensions.crypt($1,$2)=$2 ok", [String(b.password || "").slice(0, 72), h]))[0].ok; if (!ok) { await fail(e); throw new Err(403, "Пароль не подошёл") }
     return newSession(q, n, false);
   }
-  const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '180 days' returning name,admin,p", [await sha(String(b.t))]))[0] : null;
+  const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '400 days' returning name,admin,p,via,id::int id", [await sha(String(b.t))]))[0] : null;
+  // Личная ссылка: сначала показываем, для кого она, и сгорает она только после нажатия «Да, это я»
+  if (a == "peek" || a == "claim") {
+    await limit(e); const h = await sha(String(b.i || "")), v = (await q("select i.p,i.name,i.admin,i.kind,i.used is null and i.exp>now() ok from rod.invites i where i.token=$1", [h]))[0];
+    if (!v) await fail(e); const me = s ? { name: s.name, admin: s.admin, same: !!v && s.p === v.p } : null;
+    if (a == "peek") return { ok: !!v?.ok, name: v?.ok ? v.name : "", kind: v?.kind || "", me };
+    if (!v?.ok) throw new Err(410, "Эта ссылка уже использована или устарела. Попросите прислать новую.");
+    if (s?.admin && !me!.same) throw new Err(409, "На этом устройстве открыт вход владельца древа. Ссылку для родных откройте на их устройстве.");
+    return e.tx(async (q) => {
+      const u = (await q("update rod.invites set used=now() where token=$1 and used is null and exp>now() returning p,name,admin,kind", [h]))[0]; if (!u) throw new Err(410, "Эта ссылка уже использована. Попросите прислать новую.");
+      const t = rnd(); await q("insert into rod.sessions(token,name,admin,p,via,dev) values($1,$2,$3,$4,$5,$6)", [await sha(t), u.name, u.admin, u.p, u.kind, str(b.dev, 40)]);
+      if (s && !s.admin) await q("delete from rod.sessions where id=$1", [s.id]); return { t, name: u.name, admin: u.admin };
+    });
+  }
   if (!s) throw new Err(401, "Войдите ещё раз");
   if (a == "logout") { await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
   if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, items, page, urls: await urls(e, files(items, page)) } }
@@ -71,7 +84,9 @@ export async function run(e: Env, b: any): Promise<any> {
         if (!ID.test(String(x.id))) throw new Err(400, "Неверный номер");
         const o = (await q("select kind,d,rev,gone from rod.items where id=$1 for update", [x.id]))[0];
         if (o ? o.gone || o.rev !== x.rev : x.rev) throw new Err(409, "Эту карточку только что изменил кто-то ещё. Обновите страницу и повторите.");
-        if (o && x.gone) { await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); continue }
+        if (o && x.gone) {
+          if (o.kind == "photo" && !s.admin && !(o.d.p || []).includes(s.p) && !(await q("select 1 from rod.log where item=$1 and before is null and who=$2 limit 1", [x.id, s.name])).length) throw new Err(403, "Удалить фото может тот, кто на нём отмечен или кто его добавил");
+          await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); continue }
         const kind = o ? o.kind : String(x.kind), c: any = clean(kind, x.d); if (kind == "memo") c.by = o ? o.d.by : s.name; const d = JSON.stringify(c);
         if (o) await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1", [x.id, d]);
         else await q("insert into rod.items(id,kind,ord,d) values($1,$2,(select coalesce(max(ord),0)+1 from rod.items),$3::text::jsonb)", [x.id, kind, d]);
@@ -80,7 +95,29 @@ export async function run(e: Env, b: any): Promise<any> {
       return { g };
     });
   }
+  const own = s.admin || s.via != "password";
+  // Новая личная ссылка: владелец древа любому, остальные только себе на другое устройство
+  if (a == "invite" || a == "home") {
+    const p = a == "home" ? String(s.p) : String(b.p || s.p), self = p === s.p; if (!own || !self && !s.admin) throw new Err(403, "Приглашать родных может только владелец древа");
+    const o = ID.test(p) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [p]))[0]; if (!o) throw new Err(400, "Сначала выберите себя в древе");
+    if (a == "invite" && !s.admin && (await q("select count(*)::int n from rod.sessions where p=$1 and via<>'home' and seen>now()-interval '400 days'", [p]))[0].n >= 3) throw new Err(409, "Уже три устройства. Отключите то, которым не пользуетесь.");
+    const i = rnd(20); return e.tx(async (q) => {
+      await q("delete from rod.invites where p=$1 and used is null and (exp<now() or kind='link' and $2='invite')", [p, a]);
+      await q("insert into rod.invites(token,p,name,admin,kind,by,exp) values($1,$2,$3,$4,$5,$6,now()+$7::interval)", [await sha(i), p, [o.d.n, o.d.f].filter(Boolean).join(" ").slice(0, 40), s.admin && self, a == "home" ? "home" : "link", s.name, a == "home" ? "30 days" : "3 days"]); return { i };
+    });
+  }
+  if (a == "devices") {
+    if (!own) return { d: [], inv: [], own: false }; const w = s.admin ? "" : " and p=$1", v = s.admin ? [] : [s.p];
+    return { own: true, lock: !!(await get(q, "lock")), d: (await q(`select id::int id,name,p,dev,via,created,seen,admin from rod.sessions where seen>now()-interval '400 days'${w} order by name,seen desc`, v)).map((x) => ({ ...x, cur: x.id === s.id })), inv: await q(`select id::int id,name,p,exp from rod.invites where used is null and exp>now() and kind='link'${w} order by name`, v) };
+  }
+  if (a == "revoke") {
+    if (!own) throw new Err(403, "Нет прав"); const k = Math.floor(Number(b.id) || 0), [w, v] = s.admin ? ["", [k]] : [" and p=$2", [k, s.p]]; if (k === s.id) throw new Err(400, "Для этого устройства нажмите «Выйти»");
+    const r = b.inv ? await q(`delete from rod.invites where id=$1${w} returning id`, v) : await q(`delete from rod.sessions where id=$1${w} returning p`, v); if (!r.length) throw new Err(404, "Уже отключено");
+    if (!b.inv && r[0].p) await q("delete from rod.invites where p=$1 and kind='home' and used is null", [r[0].p]); return {};
+  }
+  if (a == "lock") { if (!s.admin) throw new Err(403, "Нет прав"); await set(q, "lock", !!b.on); return {} }
   if (a == "iam") {
+    if (s.via != "password") throw new Err(403, "Вы вошли по личной ссылке, имя менять не нужно");
     const o = ID.test(String(b.p)) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [b.p]))[0]; if (!o) throw new Err(400, "Этого человека уже нет в древе. Обновите страницу.");
     const name = [o.d.n, o.d.f].filter(Boolean).join(" ").slice(0, 40); await q("update rod.sessions set p=$2,name=$3 where token=$1", [await sha(b.t), b.p, name]); return { me: { ...s, name, p: b.p } };
   }
@@ -109,6 +146,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const g = rnd(8);
     return e.tx(async (q) => {
       const r = await q("select * from rod.log where g=$1 order by id desc", [String(b.g)]); if (!r.length) throw new Err(404, "Правка не найдена");
+      for (const x of r) if (x.kind == "photo" && !x.after && !s.admin && x.who !== s.name && !(x.before?.p || []).includes(s.p)) throw new Err(403, "Это фото убрал тот, кто на нём отмечен. Вернуть его может он сам или владелец древа");
       for (const x of r) {
         const o = (await q("select d,gone from rod.items where id=$1 for update", [x.item]))[0]; if (!o) continue;
         if (x.before) await q("update rod.items set d=$2::text::jsonb,gone=false,rev=rev+1 where id=$1", [x.item, JSON.stringify(x.before)]); else await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.item]);
