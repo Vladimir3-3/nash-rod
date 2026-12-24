@@ -1,6 +1,6 @@
 // Логика сайта. q(sql, params) выполняет запрос, tx(f) - транзакцию, st - хранилище файлов.
 type Q = (s: string, p?: unknown[]) => Promise<any[]>;
-export type Env = { q: Q; tx: <T>(f: (q: Q) => Promise<T>) => Promise<T>; st: { put(p: string, b: Uint8Array): Promise<void>; sign(p: string[], sec: number): Promise<Record<string, string>> }; ip: string };
+export type Env = { q: Q; tx: <T>(f: (q: Q) => Promise<T>) => Promise<T>; st: { put(p: string, b: Uint8Array): Promise<void>; sign(p: string[], sec: number): Promise<Record<string, string>>; up(p: string): Promise<string>; del(p: string): Promise<void>; used(): Promise<number> }; ip: string; bg?(p: Promise<unknown>): void };
 export class Err extends Error { constructor(public code: number, m: string) { super(m) } }
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sha = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -41,6 +41,49 @@ async function limit(e: Env) {
   if (r.a >= 10 || r.b >= 200) throw new Err(429, "Слишком много попыток. Подождите 15 минут.");
 }
 const fail = async (e: Env) => { await e.q("insert into rod.tries(ip) values($1)", [await sha(e.ip)]) };
+const VIS = "(see is null or p=$1 or $1=any(see))", CATS = ["rec", "hlt", "idea", "tip", ""];
+// Заголовок страницы по ссылке. Ходим только на обычные сайты, недолго и читаем начало страницы
+const okUrl = (u: string) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !x.port && !x.username && /\.[a-z]{2,}$/i.test(x.hostname) && !/(^|\.)(local|internal|localhost|lan|home|arpa)$/i.test(x.hostname) ? x : null } catch { return null } };
+const ent = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&quot;/g, '"').replace(/&(apos|#39);/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+export async function title(u: string) {
+  const c = new AbortController(), tm = setTimeout(() => c.abort(), 5000);
+  try {
+    let x = okUrl(u);
+    for (let k = 0; k < 4 && x; k++) {
+      const r = await fetch(x, { redirect: "manual", signal: c.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; NashRod/1.0)", "Accept": "text/html", "Accept-Language": "ru,en;q=.7" } });
+      if (r.status >= 300 && r.status < 400) { x = okUrl(new URL(r.headers.get("location") || "", x).href); await r.body?.cancel(); continue }
+      if (!r.ok || !/html/.test(r.headers.get("content-type") || "") || !r.body) { await r.body?.cancel(); return "" }
+      const rd = r.body.getReader(), D = new TextDecoder(/charset=([\w-]+)/i.exec(r.headers.get("content-type") || "")?.[1] || "utf-8"); let h = "", n = 0;
+      while (n < 700000) { const { done, value } = await rd.read(); if (done) break; n += value.length; h += D.decode(value, { stream: true }); if (/<\/head>/i.test(h) && /<title|og:title/i.test(h)) break } rd.cancel().catch(() => {});
+      const m = /<meta[^>]+property=["']og:title["'][^>]*content=(["'])([\s\S]*?)\1/i.exec(h) || /<meta[^>]+content=(["'])([\s\S]*?)\1[^>]*property=["']og:title["']/i.exec(h), t = m ? m[2] : /<title[^>]*>([\s\S]*?)<\/title>/i.exec(h)?.[1] || "";
+      return ent(t).replace(/\s+/g, " ").trim().slice(0, 200);
+    }
+  } catch { /* не открылась, обойдёмся адресом */ } finally { clearTimeout(tm) } return "";
+}
+// Уведомления без содержания: телефон узнаёт только, что появилось новое
+const b64u = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function vapid(q: Q) {
+  let v = await get(q, "vapid"); if (v) return v;
+  const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  await q("insert into rod.settings(k,v) values('vapid',$1::text::jsonb) on conflict do nothing", [JSON.stringify({ priv: await crypto.subtle.exportKey("jwk", k.privateKey), pub: b64u(await crypto.subtle.exportKey("raw", k.publicKey)) })]); return get(q, "vapid");
+}
+const PUSH = /^https:\/\/([\w-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+async function ring(e: Env, from: string, see: string[] | null) {
+  const L = await e.q("update rod.push set sent=now() where p<>$1 and sent is null and ($2::text[] is null or p=any($2::text[])) returning ep", [from, see]); if (!L.length) return;
+  const v = await vapid(e.q), key = await crypto.subtle.importKey("jwk", v.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]), E = new TextEncoder();
+  await Promise.all(L.map(async ({ ep }) => {
+    try {
+      const h = b64u(E.encode(JSON.stringify({ typ: "JWT", alg: "ES256" }))) + "." + b64u(E.encode(JSON.stringify({ aud: new URL(ep).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: "https://vladimir3-3.github.io/nash-rod/" })));
+      const r = await fetch(ep, { method: "POST", headers: { TTL: "259200", Urgency: "normal", Authorization: `vapid t=${h}.${b64u(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, E.encode(h)))}, k=${v.pub}` } });
+      if (r.status == 404 || r.status == 410) await e.q("delete from rod.push where ep=$1", [ep]); else if (!r.ok) { console.error("push", r.status, (await r.text()).slice(0, 200)); await e.q("update rod.push set sent=null where ep=$1", [ep]) }
+    } catch (x) { console.error("push", x) }
+  }));
+}
+async function sweep(e: Env) {
+  const L: string[] = await get(e.q, "trash") || []; if (!L.length) return; await e.q("delete from rod.settings where k='trash'");
+  for (const f of L) if (/^u\/[0-9a-f]{20}$/.test(f) && !(await e.q("select 1 from rod.items where not gone and (d->>'ph'=$1 or d->>'i'=$1) limit 1", [f])).length) { await e.st.del(f + ".jpg"); await e.st.del(f + "-t.jpg") }
+}
+const bg = (e: Env, p: Promise<unknown>) => { const w = p.catch((x) => console.error(x)); e.bg ? e.bg(w) : 0 };
 export async function run(e: Env, b: any): Promise<any> {
   const { q } = e, a = b?.a;
   if (a == "status") return { ready: !!(await get(q, "pass")), lock: !!(await get(q, "lock")) };
@@ -70,12 +113,25 @@ export async function run(e: Env, b: any): Promise<any> {
     });
   }
   if (!s) throw new Err(401, "Войдите ещё раз");
-  if (a == "logout") { await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
-  if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "logout") { await q("delete from rod.push where sid=$1", [s.id]); await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
+  // Стереть личное: остаются имя и место в древе, прежние значения уходят и из истории правок, портреты удаляются из хранилища
+  if (a == "forget") {
+    const p = String(b.p || s.p || ""); if (!s.admin && !(p === s.p && s.via != "password")) throw new Err(403, "Стереть данные может сам человек по своей личной ссылке или владелец древа");
+    const o = ID.test(p) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [p]))[0]; if (!o) throw new Err(404, "Этого человека уже нет в древе");
+    const d = JSON.stringify({ ...o.d, f: "", o: "", yr: "", pl: "", lv: "", ph: "", k: "", s: "", src: "", st: [], aw: [], dc: [], c: "w" });
+    await e.tx(async (q) => {
+      const ph = (await q("select distinct x->>'ph' ph from (select before x from rod.log where item=$1 union all select after from rod.log where item=$1 union all select d from rod.items where id=$1) z where x->>'ph'<>''", [p])).map((x) => x.ph);
+      if (ph.length) await q("insert into rod.settings(k,v) values('trash',$1::text::jsonb) on conflict(k) do update set v=rod.settings.v||excluded.v", [JSON.stringify(ph)]);
+      await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1", [p, d]); await q("update rod.log set before=case when before is null then null else $2::text::jsonb end,after=case when after is null then null else $2::text::jsonb end where item=$1", [p, d]);
+      await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,'person',$4::text::jsonb,$4::text::jsonb)", [rnd(8), s.name, p, d]);
+    });
+    await sweep(e); return {};
+  }
+  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
   if (a == "upload") {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
-    const base = b.base ? file(b.base) : "u/" + rnd(10); if (!/^u\/[0-9a-f]{20}$/.test(base)) throw new Err(400, "Неверное имя файла");
+    const base = b.base ? file(b.base) : "u/" + rnd(10); if (!(b.cover ? /^v\/[0-9a-f]{20}$/ : /^u\/[0-9a-f]{20}$/).test(base)) throw new Err(400, "Неверное имя файла");
     await e.st.put(base + (b.thumb ? "-t" : "") + ".jpg", bin); return { base };
   }
   if (a == "save") {
@@ -119,6 +175,7 @@ export async function run(e: Env, b: any): Promise<any> {
   }
   if (a == "revoke") {
     if (!own) throw new Err(403, "Нет прав"); const k = Math.floor(Number(b.id) || 0), [w, v] = s.admin ? ["", [k]] : [" and p=$2", [k, s.p]]; if (k === s.id) throw new Err(400, "Для этого устройства нажмите «Выйти»");
+    if (!b.inv) await q(`delete from rod.push where sid=$1${s.admin ? "" : " and p=$2"}`, v);
     const r = b.inv ? await q(`delete from rod.invites where id=$1${w} returning id`, v) : await q(`delete from rod.sessions where id=$1${w} returning p`, v); if (!r.length) throw new Err(404, "Уже отключено");
     if (!b.inv && r[0].p) await q("delete from rod.invites where p=$1 and kind='home' and used is null", [r[0].p]); return {};
   }
@@ -133,16 +190,55 @@ export async function run(e: Env, b: any): Promise<any> {
     const v = Math.max(0, Math.floor(Number(b.v) || 0)), old = Math.max(0, Math.floor(Number(b.before) || 0)), F = "id::int id,v::int v,at,who,p,t,i,r,gone", N = 40;
     const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
     const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
-    return { v: top, rv: await last(q), more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    if (v) await q("update rod.push set sent=null where sid=$1 and sent is not null", [s.id]);
+    return { v: top, rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
   }
   if (a == "say") {
     const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");
     if (!/^[\w-]{8,40}$/.test(k)) throw new Err(400, "Неверный номер"); if (i && !/^u\/[0-9a-f]{20}$/.test(i)) throw new Err(400, "Неверное имя файла");
-    return e.tx(async (q) => {
+    bg(e, ring(e, p, null)); return e.tx(async (q) => {
       await q("select pg_advisory_xact_lock(720301)");
       if ((await q("select count(*)::int n from rod.chat where p=$1 and at>now()-interval '1 minute'", [p]))[0].n >= 30) throw new Err(429, "Слишком много сообщений подряд. Подождите минуту.");
       await q("insert into rod.chat(k,who,p,t,i,r) values($1,$2,$3,$4,$5,$6) on conflict(k) do nothing", [k, s.name, p, t, i, num(b.r || 1, .2, 5)]); return {};
     });
+  }
+  // Полка «Полезное»
+  const PF = "id::int id,at,p,cat,t,x,u,ut,i,vid,see,likes,edited", media = (L: any[]) => urls(e, L.flatMap((x) => [...x.i.flatMap((f: string) => [f + ".jpg", f + "-t.jpg"]), ...(x.vid ? [x.vid + ".mp4", x.vid + ".jpg"] : [])]));
+  const mine = (x: any) => ({ ...x, my: x.p === s.p, del: x.p === s.p || !!s.admin });
+  if (a == "shelf") {
+    const N = 24, old = Math.max(0, Math.floor(Number(b.before) || 0)), c = String(b.cat || ""), f = str(b.f, 80).replace(/[\\%_]/g, "\\$&"), v: unknown[] = [s.p || ""]; let w = "";
+    if (old) { v.push(old); w += ` and id<$${v.length}` } if (c == "vid") w += " and vid<>''"; else if (c && CATS.includes(c)) { v.push(c); w += ` and cat=$${v.length}` } if (f) { v.push("%" + f + "%"); w += ` and (t||' '||x||' '||u||' '||ut) ilike $${v.length}` }
+    const r = await q(`select ${PF} from rod.posts where not gone and ${VIS}${w} order by id desc limit ${N}`, v); return { more: r.length == N, m: r.map(mine), urls: await media(r) };
+  }
+  if (a == "video") {
+    if (!s.p) throw new Err(400, "Сначала выберите себя из списка"); const n = Number(b.size) || 0; if (n > 48e6) throw new Err(413, "Видео больше 48 МБ. Сократите его или поделитесь ссылкой.");
+    if (await e.st.used() + n > 7e8) throw new Err(413, "Место для видео закончилось. Поделитесь ссылкой или удалите старые видео."); const base = "v/" + rnd(10); return { base, url: await e.st.up(base + ".mp4") };
+  }
+  if (a == "post") {
+    const p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!/^[\w-]{8,40}$/.test(k)) throw new Err(400, "Неверный номер");
+    const t = str(b.title, 160), x = str(b.x, 12000), u0 = str(b.u, 2000), u = u0 && okUrl(u0)?.href || "", i = list(b.i, 10).map(file).filter(Boolean), vid = file(b.vid), cat = CATS.includes(b.cat) ? b.cat : "", see = b.see == null ? null : [...new Set(list(b.see, 200).map(String).filter((q) => ID.test(q) && q !== p))];
+    if (i.some((f: string) => !/^u\/[0-9a-f]{20}$/.test(f)) || vid && !/^v\/[0-9a-f]{20}$/.test(vid)) throw new Err(400, "Неверное имя файла"); if (!t && !x && !u && !i.length && !vid) throw new Err(400, "Добавьте текст, ссылку, фото или видео"); if (see && !see.length) throw new Err(400, "Выберите, кому показать");
+    let r;
+    if (b.id) {
+      const o = (await q(`select ${PF} from rod.posts where id=$1 and p=$2 and not gone`, [Math.floor(Number(b.id)) || 0, p]))[0]; if (!o) throw new Err(403, "Изменить можно только своё");
+      const ut = u == o.u ? o.ut : u ? await title(u) : ""; r = await q(`update rod.posts set cat=$2,t=$3,x=$4,u=$5,ut=$6,i=$7::text[],vid=$8,see=$9::text[],edited=true where id=$1 returning ${PF}`, [o.id, cat, t, x, u, ut, i, vid, see]); if (o.vid && o.vid != vid) bg(e, e.st.del(o.vid + ".mp4"));
+    } else {
+      if ((await q("select count(*)::int n from rod.posts where p=$1 and at>now()-interval '10 minutes'", [p]))[0].n >= 40) throw new Err(429, "Слишком много подряд. Подождите несколько минут.");
+      const ut = u ? await title(u) : ""; r = await q(`insert into rod.posts(k,p,cat,t,x,u,ut,i,vid,see) values($1,$2,$3,$4,$5,$6,$7,$8::text[],$9,$10::text[]) on conflict(k) do nothing returning ${PF}`, [k, p, cat, t, x, u, ut, i, vid, see]);
+      if (r.length) bg(e, ring(e, p, see)); else r = await q(`select ${PF} from rod.posts where k=$1 and p=$2`, [k, p]);
+    }
+    return { m: r.map(mine), urls: await media(r) };
+  }
+  if (a == "unpost") {
+    const r = await q(`update rod.posts set gone=true where id=$2 and not gone and ${VIS} and (p=$1 or $3) returning vid`, [s.p || "", Math.floor(Number(b.id)) || 0, !!s.admin]); if (!r.length) throw new Err(403, "Удалить можно только своё"); if (r[0].vid) bg(e, e.st.del(r[0].vid + ".mp4")); return {};
+  }
+  if (a == "like") {
+    if (!s.p) throw new Err(400, "Сначала выберите себя из списка"); const r = await q(`update rod.posts set likes=case when $3 then array_append(array_remove(likes,$1),$1) else array_remove(likes,$1) end where id=$2 and not gone and ${VIS} returning likes`, [s.p, Math.floor(Number(b.id)) || 0, !!b.on]); if (!r.length) throw new Err(404, "Этой записи уже нет"); return r[0];
+  }
+  if (a == "pushkey") return { k: (await vapid(q)).pub };
+  if (a == "push") {
+    const ep = str(b.ep, 1200); if (!PUSH.test(ep)) throw new Err(400, "Этот браузер не поддерживает уведомления"); if (b.off) { await q("delete from rod.push where ep=$1", [ep]); return {} }
+    if (!s.p) throw new Err(400, "Сначала выберите себя из списка"); await q("insert into rod.push(ep,sid,p) values($1,$2,$3) on conflict(ep) do update set sid=excluded.sid,p=excluded.p,sent=null", [ep, s.id, s.p]); return {};
   }
   if (a == "unsay") return e.tx(async (q) => {
     await q("select pg_advisory_xact_lock(720301)");

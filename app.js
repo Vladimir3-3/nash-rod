@@ -1,4 +1,5 @@
 'use strict';
+if(top!==self){document.documentElement.hidden=true;throw Error('frame')}
 const API='https://ekpweweshtjggxoglblr.supabase.co/functions/v1/rod',KEY='rod-token';
 const C={g:'#ffbd98',s:'#eef1fb',p:'#a9c8ff',k:'#ffdc93',w:'#ffffff',q:'#9fe0cf',v:'#c3e88d'},rad=Math.PI/180,$=i=>document.getElementById(i);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -169,7 +170,9 @@ function lines(g,T,dt){mq.length=0;const A=vg*(1-fs);g.lineCap='round';const k8=
  g.globalAlpha=1;if(sel==null){const f=(y0,y1)=>{const q=g.createLinearGradient(0,y0,0,y1);q.addColorStop(0,'#000');q.addColorStop(1,'#0000');g.fillStyle=q;g.fillRect(0,Math.min(y0,y1),W,Math.abs(y1-y0))};g.globalCompositeOperation='destination-out';if(!wide){g.fillStyle='#000';g.fillRect(0,0,W,96);f(96,136)}const b=H-(wide?112:112);g.fillStyle='#000';g.fillRect(0,b,W,H-b);f(b,b-50);g.globalCompositeOperation='source-over'}}
 if(location.hostname=='localhost')window.__dbg=(a,t)=>{if(a!=null){spin=false;hot=true;goal.a=a;goal.t=t}return ST.map(n=>({i:n.i,x:n.x,y:n.y,s:n.s,f:n.f,w:n.w,ph:!!NO[n.i].ph,a:n.a}))};
 lower({NO,KN,vw,UC,U:UN,go:c=>{shut();spin=false;scrollTo({top:0,behavior:calm?'auto':'smooth'});home(Math.max(0,FA.findIndex((f,i)=>i&&f[1]==c)))}});size();new ResizeObserver(size).observe(stage);new IntersectionObserver(e=>{live=e[0].isIntersecting;if(!live&&sel!=null&&!View.on&&scrollY>stage.offsetHeight*.8)shut()}).observe(stage);if(S3){cur.d=30;home(0,true);cur.a=goal.a-40;requestAnimationFrame(tick)}
-Edit.init(D.me);Chat.init();Door.init();
+Edit.init(D.me);Chat.init();Shelf.init();Bell.init();Door.init();
+ // пришли из кнопки «Поделиться» другого приложения
+ if(location.hash=='#share'){history.replaceState(null,'',location.pathname+location.search);(async()=>{try{const c=await caches.open('rod-share'),r=await c.match('m');if(!r)return;const m=await r.json(),files=[];for(let i=0;i<m.n.length&&i<10;i++){const f=await c.match('f'+i);if(f)files.push(new File([await f.blob()],m.n[i][0]||'f',{type:m.n[i][1]}))}for(const k of await c.keys())await c.delete(k);Shelf.share({t:/^https?:/.test(m.t)?'':m.t.slice(0,160),x:m.x,files})}catch{}})()}
  // где человек был: карточка, прокрутка карточки, место на странице, снимок в альбоме
  Live.where=(id,r)=>JSON.stringify({id:id||(sel!=null?PE[sel].id:''),y:who.scrollTop,f:who.classList.contains('full'),s:scrollY,ph:sel==null&&r?.items?.find(x=>x.kind=='photo')?.id});
  Live.say=t=>{let b=$('toast');if(!b){b=document.createElement('p');b.id='toast';b.setAttribute('role','status');document.body.append(b)}b.textContent=t;b.classList.add('on');clearTimeout(b._);b._=setTimeout(()=>b.classList.remove('on'),1800)};

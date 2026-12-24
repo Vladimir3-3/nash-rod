@@ -28,3 +28,11 @@ create table rod.invites(token text primary key, id bigint generated always as i
 create index on rod.invites(p);
 alter table rod.invites enable row level security;
 revoke all on rod.invites from public;
+-- полка «Полезное»: see = кому видно, null значит всем
+create table rod.posts(id bigint generated always as identity primary key, at timestamptz not null default now(), k text unique not null, p text not null, cat text not null default '', t text not null default '', x text not null default '', u text not null default '', ut text not null default '', i text[] not null default '{}', vid text not null default '', see text[], likes text[] not null default '{}', edited boolean not null default false, gone boolean not null default false);
+create index on rod.posts(p);
+alter table rod.posts enable row level security;
+revoke all on rod.posts from public;
+create table rod.push(ep text primary key, sid bigint not null, p text not null, sent timestamptz);
+alter table rod.push enable row level security;
+revoke all on rod.push from public;

@@ -10,13 +10,13 @@ const last=()=>{let m=0;for(const k of M.keys())m=Math.max(m,k);return m};
 function badge(){const w=me(),n=[...M.values()].filter(m=>m.id>seen&&m.p!=w).length,b=$('chn');b.hidden=!n;b.textContent=n>39?'40+':n;$('ch').setAttribute('aria-label',n?'Семейный чат, новых сообщений: '+n:'Семейный чат')}
 const read=()=>{if(!on||view!='chat'||document.hidden)return;const m=last();if(m>seen){seen=m;ls('rod-read',m)}badge()};
 const take=r=>{Object.assign(UR,r.urls);r.m.forEach(m=>m.gone?M.delete(m.id):M.set(m.id,m))};
-async function pull(){clearTimeout(timer);if(busy)return;busy=true;const f=first;try{const r=await api('chat',{v});take(r);v=r.v;Live.seen(r.rv);if(f){more=r.more;first=false}fail=0;if(on&&view=='chat'&&(r.m.length||f))draw();read();badge();state('')}catch(e){fail++;if(on)state(e.message)}busy=false;plan()}
+async function pull(){clearTimeout(timer);if(busy)return;busy=true;const f=first;try{const r=await api('chat',{v});take(r);v=r.v;Live.seen(r.rv);Shelf.sync(r.sh);if(f){more=r.more;first=false}fail=0;if(on&&view=='chat'&&(r.m.length||f))draw();read();badge();state('')}catch(e){fail++;if(on)state(e.message)}busy=false;plan()}
 const plan=()=>{clearTimeout(timer);if(!document.hidden)timer=setTimeout(pull,Math.min(6e4,(on?4000:45000)*(1+fail)))};
 const state=t=>{const e=D&&q('.err');if(e&&e.dataset.k!='send')e.textContent=t};
 const down=()=>{L.scrollTop=L.scrollHeight};
 function draw(stay){if(!L)return;const low=stay==null&&L.scrollHeight-L.scrollTop-L.clientHeight<140,h=L.scrollHeight,y=L.scrollTop,w=me();let pd='',pp='',pt=0,o='';
  for(const m of[...M.values()].sort((a,b)=>a.id-b.id)){const d=P(m.p),dy=day(m.at),t=+new Date(m.at);if(dy!=pd){o+=`<p class="dy">${dy}</p>`;pd=dy;pp=''}const go=m.p==pp&&t-pt<6e5,mine=m.p==w;pp=m.p;pt=t;
-  o+=`<div class="ms${mine?' me':''}${go?' go':''}" style="--c:${C[d?.c]||'#fff'}">${mine?'':go?'<i></i>':av(m.p)}<div class="bb${m.i&&!m.t?' ph':''}">${mine||go?'':`<b>${esc(d?[d.n,d.f].filter(Boolean).join(' '):'Родственник')}</b>`}${m.i?`<button class="im" data-z="${m.i}" aria-label="Открыть фото" style="aspect-ratio:${+m.r||1}"><img src="${UR[m.i+'-t.jpg']||UR[m.i+'.jpg']||''}" alt="Фото в чате"></button>`:''}${m.t?`<p>${text(m.t)}</p>`:''}<span class="tm">${m.my?`<button data-del="${m.id}">Удалить</button>`:''}${hm(m.at)}</span></div>${mine?go?'<i></i>':av(m.p):''}</div>`}
+  o+=`<div class="ms${mine?' me':''}${go?' go':''}" style="--c:${C[d?.c]||'#fff'}">${mine?'':go?'<i></i>':av(m.p)}<div class="bb${m.i&&!m.t?' ph':''}">${mine||go?'':`<b>${esc(d?[d.n,d.f].filter(Boolean).join(' '):'Родственник')}</b>`}${m.i?`<button class="im" data-z="${m.i}" aria-label="Открыть фото" style="aspect-ratio:${+m.r||1}"><img src="${UR[m.i+'-t.jpg']||UR[m.i+'.jpg']||''}" alt="Фото в чате"></button>`:''}${m.t?`<p>${text(m.t)}</p>`:''}<span class="tm">${mine?`<button data-sv="${m.id}">На полку</button>`:''}${m.my?`<button data-del="${m.id}">Удалить</button>`:''}${hm(m.at)}</span></div>${mine?go?'<i></i>':av(m.p):''}</div>`}
  L.innerHTML=(more?'<button class="b old" data-old>Показать раньше</button>':'')+(o||(first?'<p class="em">Открываем…</p>':'<p class="em">Здесь пока тихо.<br>Напишите родным первое слово.</p>'));
  if(stay)L.scrollTop=y+L.scrollHeight-h;else if(low||stay===false)down();else L.scrollTop=y}
 function shell(){view='chat';D.innerHTML=`<div class="cw"><header><h2>Семейный чат</h2><button class="b" data-x>Закрыть</button></header><div class="cl2" role="log" aria-label="Сообщения"></div><p class="err" role="alert"></p><footer></footer></div>`;L=q('.cl2');foot();draw(false);L.addEventListener('load',e=>{if(L.scrollHeight-L.scrollTop-L.clientHeight<60)down()},true)}
@@ -46,6 +46,7 @@ function init(){D=$('chat');$('ch').hidden=false;$('ch').addEventListener('click
   if(b=c('[data-me]')){b.disabled=true;try{ME={...ME,...(await api('iam',{p:b.dataset.me})).me};you()}catch(x){b.disabled=false;b.querySelector('small').textContent=x.message;return}shell();await pull();return}
   if(c('[data-np]')){pic=null;return prev()}
   if(b=c('[data-z]')){const Z=[...D.querySelectorAll('[data-z]')];return View.open(Z.map(x=>({u:UR[x.dataset.z+'.jpg']||'',t:''})),Z.indexOf(b),b)}
+  if(b=c('[data-sv]')){const m=M.get(+b.dataset.sv);D.close();return Shelf.share({x:m.t,i:m.i?[m.i]:[],src:UR[m.i+'-t.jpg']||UR[m.i+'.jpg']})}
   if(b=c('[data-old]')){b.disabled=true;try{const r=await api('chat',{before:Math.min(...M.keys())});take(r);more=r.more;draw(true)}catch(x){b.disabled=false;err(x.message)}return}
   if(b=c('[data-del]')){if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Точно удалить?';return}b.disabled=true;try{await api('unsay',{id:+b.dataset.del});M.delete(+b.dataset.del);draw()}catch(x){err(x.message);b.disabled=false}}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else pull()});timer=setTimeout(pull,1500)}
@@ -59,4 +60,4 @@ function hello(ok){const G=$('gate'),A=folk(),fam=PG.groups.filter(g=>A.some(x=>
  w.addEventListener('click',async e=>{const c=s=>e.target.closest(s);let b;if(b=c('[data-c]')){cl=b.dataset.c;z('input').value='';w.querySelectorAll('[data-c]').forEach(x=>x.setAttribute('aria-pressed',x==b));return flt()}if(b=c('[data-d]'))return step(+b.dataset.d);if(b=c('.cd'))return to(b);
   if(c('[data-sk]')){try{sessionStorage.setItem('rod-skip',1)}catch{}return ok()}
   if((b=c('[data-ok]'))&&cur){b.disabled=true;z('.err').textContent='';try{ME={...ME,...(await api('iam',{p:cur.dataset.p})).me};mem.keep(z('.rm input').checked);ok()}catch(x){z('.err').textContent=x.message;b.disabled=false}}});flt()}
-return{look(){you();if(on&&view=='chat')draw()},init(){init();you();$('you').addEventListener('click',()=>{open();choose()})},hello}})();
+return{pick(){open();choose()},look(){you();if(on&&view=='chat')draw()},init(){init();you();$('you').addEventListener('click',()=>{open();choose()})},hello}})();
