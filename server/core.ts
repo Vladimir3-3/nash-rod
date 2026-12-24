@@ -49,6 +49,8 @@ export async function title(u: string) {
   const c = new AbortController(), tm = setTimeout(() => c.abort(), 5000);
   try {
     let x = okUrl(u);
+    // YouTube отдаёт название отдельным адресом
+    if (x && /(^|\.)(youtube\.com|youtu\.be)$/i.test(x.hostname)) { const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent(x.href), { signal: c.signal }); return r.ok ? String((await r.json()).title || "").slice(0, 200) : "" }
     for (let k = 0; k < 4 && x; k++) {
       const r = await fetch(x, { redirect: "manual", signal: c.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; NashRod/1.0)", "Accept": "text/html", "Accept-Language": "ru,en;q=.7" } });
       if (r.status >= 300 && r.status < 400) { x = okUrl(new URL(r.headers.get("location") || "", x).href); await r.body?.cancel(); continue }
@@ -87,16 +89,6 @@ const bg = (e: Env, p: Promise<unknown>) => { const w = p.catch((x) => console.e
 export async function run(e: Env, b: any): Promise<any> {
   const { q } = e, a = b?.a;
   if (a == "status") return { ready: !!(await get(q, "pass")), lock: !!(await get(q, "lock")) };
-  // временная проверка после выкладки, личных данных не касается
-  if (a == "selftest") {
-    await limit(e); await fail(e); const o: any = {}, T = async (k: string, f: () => Promise<unknown>) => { try { o[k] = await f() } catch (x) { o[k] = "ERR " + String(x).slice(0, 200) } }, f = "v/" + rnd(10) + ".mp4";
-    await T("up", async () => { const u = await e.st.up(f), r = await fetch(u, { method: "PUT", headers: { "content-type": "video/mp4" }, body: new Uint8Array(2000) }); return [new URL(u).pathname.startsWith("/storage/v1/object/upload/sign/rod/v/"), r.status, (await r.text()).slice(0, 80)] });
-    await T("cors", async () => { const r = await fetch((await e.st.up("v/" + rnd(10) + ".mp4")), { method: "OPTIONS", headers: { Origin: "https://vladimir3-3.github.io", "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "content-type" } }); return [r.status, r.headers.get("access-control-allow-origin"), r.headers.get("access-control-allow-methods")] });
-    await T("used", () => e.st.used()); await T("sign", async () => { const u = (await e.st.sign([f], 60))[f], r = await fetch(u, { headers: { Range: "bytes=0-99" } }); return [r.status, r.headers.get("content-type"), (await r.arrayBuffer()).byteLength] });
-    await T("del", async () => { await e.st.del(f); return await e.st.used() }); await T("title", () => title("https://ru.wikipedia.org/wiki/Борщ")); await T("yt", () => title("https://www.youtube.com/watch?v=dQw4w9WgXcQ")); await T("bad", () => title("http://169.254.169.254/latest"));
-    await T("vapid", async () => { const v = await vapid(q), k = await crypto.subtle.importKey("jwk", v.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]); return [v.pub.length, (await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k, new Uint8Array(3))).byteLength] });
-    await T("trash", async () => { await sweep(e); return (await get(q, "trash")) ?? null }); return o;
-  }
   if (a == "setup") {
     await limit(e); const k = await get(q, "setup");
     if (!k || k !== await sha(String(b.key || ""))) { await fail(e); throw new Err(403, "Ссылка для настройки уже использована или неверна") }

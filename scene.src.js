@@ -5,12 +5,12 @@ window.makeScene=function(cv,D){
  const bg=new Scene(),sc=new Scene(),oc=new OrthographicCamera(-1,1,1,-1,0,1),cam=new PerspectiveCamera(42,1,.1,100),TL=new TextureLoader(),V=(x,y,z)=>new Vector3(x,y,z);
  const tx=(u,rep=true)=>{const t=TL.load(u,()=>dirty=true);t.wrapS=rep?RepeatWrapping:ClampToEdgeWrapping;t.wrapT=ClampToEdgeWrapping;t.generateMipmaps=false;t.minFilter=t.magFilter=LinearFilter;return t};let dirty=true;
  const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1},cd:{value:20}};
- bg.add(Object.assign(new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{...U,p:{value:tx('pano.webp')},a:{value:tx('land1.webp')},b:{value:tx('land2.webp')},c:{value:tx('land3.webp')}},
+ bg.add(Object.assign(new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{...U,p:{value:tx('pano.webp')},a:{value:tx('land1.webp')},b:{value:tx('land2.webp')},c:{value:tx('land3.webp')},wn:{value:D.season=='winter'?1:0}},
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform vec2 res;uniform float az,hz,ppd;uniform sampler2D p,a,b,c;
+  fragmentShader:`uniform vec2 res;uniform float az,hz,ppd,wn;uniform sampler2D p,a,b,c;
   vec4 L(sampler2D s,float x,float y,float h,float base,float par,float w){vec2 u=vec2((x/ppd+az*par)/w,(y-base)/(h*ppd/11.));vec4 q=texture2D(s,vec2(u.x,clamp(u.y,0.,1.)));return u.y>1.?vec4(0.):u.y<0.?vec4(q.rgb,1.):q;}
   void main(){float x=gl_FragCoord.x-res.x*.5,y=gl_FragCoord.y-hz,al=y/ppd,q=res.x/res.y;vec3 col=texture2D(p,vec2((az+x/ppd)/360.,clamp(al/85.,0.,1.))).rgb;col=mix(col,vec3(.018,.022,.056),smoothstep(62.,85.,al));
-  float k=ppd/11.;vec4 l=L(a,x,y,46.,-22.*k,1.,120.);col=mix(col,l.rgb,l.a);l=L(b,x,y,74.,-58.*k,1.25,120.);col=mix(col,l.rgb,l.a);l=L(c,x,y,150.,-132.*k,1.7,120.);col=mix(col,l.rgb,l.a);
+  float k=ppd/11.;vec4 l=L(a,x,y,46.,-22.*k,1.,120.);l.rgb+=wn*vec3(.17,.2,.28);col=mix(col,l.rgb,l.a);l=L(b,x,y,74.,-58.*k,1.25,120.);l.rgb+=wn*vec3(.085,.105,.155);col=mix(col,l.rgb,l.a);l=L(c,x,y,150.,-132.*k,1.7,120.);l.rgb+=wn*vec3(.025,.035,.06);col=mix(col,l.rgb,l.a);
   float v=length((gl_FragCoord.xy/res-.5)*vec2(min(q,1.2),1.));col*=1.-.28*smoothstep(.35,.95,v);gl_FragColor=vec4(col,1.);
   }`})),{frustumCulled:false}));
  {const n=D.stars.length,p=new Float32Array(n*3),s=new Float32Array(n);D.stars.forEach((q,i)=>{p.set(q,i*3);s[i]=(i*7.13)%1});const g=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(p,3));g.setAttribute('s',new Float32BufferAttribute(s,1));
@@ -38,7 +38,10 @@ window.makeScene=function(cv,D){
  // золотая пыль
  {const p=[];for(let i=0;i<420;i++){const t=Math.random()*6.28,y=-1+Math.random()*9,r=.4+Math.pow(Math.random(),.6)*(1.6+y*.45);p.push(r*Math.sin(t),y,r*Math.cos(t))}const g=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(p,3));
  sc.add(new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{t:T,dpr:U.dpr},vertexShader:'uniform float t,dpr;varying float a;void main(){vec3 p=position;p.y+=sin(t*.3+p.x*9.)*.12;p.x+=cos(t*.22+p.z*7.)*.1;vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(17./-m.z,1.,4.)*dpr;a=.35+.35*sin(t*.9+p.z*20.);}',fragmentShader:'varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.84,.6,smoothstep(1.,0.,d)*a);}'})))}
- const land=makeLand(T,U);sc.add(land);
+ const land=makeLand(T,U,D.season,D.fest);sc.add(land);
+ // снег, листья или лепестки в воздухе
+ {const K={winter:[950,.38,.085,[.93,.96,1]],autumn:[130,.3,.13,[1,.66,.28]],spring:[120,.22,.1,[1,.8,.88]]}[D.season];if(K){const p=[];for(let i=0;i<K[0];i++){const a=Math.random()*6.283,r=Math.sqrt(Math.random())*11;p.push(r*Math.sin(a),Math.random()*11,r*Math.cos(a))}const g=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(p,3));
+ sc.add(Object.assign(new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:T,res:U.res,dpr:U.dpr,v:{value:K[1]},sz:{value:K[2]},c:{value:new Vector3(...K[3])}},vertexShader:'uniform float t,dpr,v,sz;uniform vec2 res;varying float a;void main(){vec3 p=position;float s=fract(position.x*7.31);p.y=mod(p.y-t*v*(.7+.6*s),11.)-1.75;p.x+=sin(t*(.5+s*.5)+position.z*3.)*.35;p.z+=cos(t*.4+position.x*3.)*.3;vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(sz*(.55+.7*s)*res.y*1.3025/-m.z,1.2*dpr,9.*dpr);a=smoothstep(1.2,4.,-m.z)*smoothstep(9.2,7.5,p.y)*smoothstep(-1.75,-1.3,p.y);}',fragmentShader:'uniform vec3 c;varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c,smoothstep(1.,.25,d)*a*.8);}'})),{renderOrder:-1,frustumCulled:false}))}}
  const v=V(0,0,0);let W=1,H=1,q=1;
  const api={off:OT.image.data,resize(w,h){W=w;H=h;const d=Math.max(1,Math.min(devicePixelRatio||1,w*h>1.4e6?1.5:2)*q);ren.setPixelRatio(d);ren.setSize(w,h,false);U.res.value.set(w*d,h*d);U.dpr.value=d;U.ppd.value=h/68*d;cam.aspect=w/h},
   quality(k){q=k;api.resize(W,H)},
