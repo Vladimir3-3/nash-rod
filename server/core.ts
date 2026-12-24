@@ -16,7 +16,7 @@ export function clean(kind: string, d: any) {
   const ids = (v: unknown, m: number) => list(v, m).map(String).filter((x) => ID.test(x));
   if (kind == "person") {
     const n = str(d.n, 60); if (!n) throw new Err(400, "Впишите имя");
-    return { n, o: str(d.o, 60), f: str(d.f, 60), k: str(d.k, 120), c: col(d.c), th: num(d.th, -720, 720), r: num(d.r, 0, 6), y: num(d.y, -1, 14), ph: file(d.ph), yr: str(d.yr, 120), pl: str(d.pl, 160), st: list(d.st, 40).map((x) => str(x, 6000)).filter(Boolean), aw: list(d.aw, 40).map((x) => [str(x?.[0], 40), str(x?.[1], 300)]), dc: list(d.dc, 30).map(file).filter(Boolean), src: str(d.src, 400), s: str(d.s, 60), pa: ids(d.pa, 2), mt: ids(d.mt, 8), kc: Math.round(num(d.kc || 0, 0, 30)) };
+    return { n, o: str(d.o, 60), f: str(d.f, 60), k: str(d.k, 120), c: col(d.c), th: num(d.th, -720, 720), r: num(d.r, 0, 6), y: num(d.y, -1, 14), ph: file(d.ph), yr: str(d.yr, 120), pl: str(d.pl, 160), lv: str(d.lv, 80), st: list(d.st, 40).map((x) => str(x, 6000)).filter(Boolean), aw: list(d.aw, 40).map((x) => [str(x?.[0], 40), str(x?.[1], 300)]), dc: list(d.dc, 30).map(file).filter(Boolean), src: str(d.src, 400), s: str(d.s, 60), pa: ids(d.pa, 2), mt: ids(d.mt, 8), kc: Math.round(num(d.kc || 0, 0, 30)) };
   }
   if (kind == "photo") { const i = file(d.i); if (!i) throw new Err(400, "Нет фото"); return { i, t: str(d.t, 120), c: str(d.c, 600), w: !!d.w, o: /^[\d.]+% [\d.]+%$/.test(d.o || "") ? d.o : "", p: ids(d.p, 40) } }
   if (kind == "memo") { const t = str(d.t, 4000), p = ids([d.p], 1)[0]; if (!t || !p) throw new Err(400, "Напишите воспоминание"); return { p, t, by: str(d.by, 40) } }
