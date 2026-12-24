@@ -45,7 +45,7 @@ function init(){D=$('chat');$('ch').hidden=false;$('ch').addEventListener('click
  D.addEventListener('click',async e=>{const c=s=>e.target.closest(s);let b;if(e.target==D||c('[data-x]'))return D.close();if(c('[data-who]'))return choose();if(c('[data-bk]')){shell();return read()}
   if(b=c('[data-me]')){b.disabled=true;try{ME=(await api('iam',{p:b.dataset.me})).me;you()}catch(x){b.disabled=false;b.querySelector('small').textContent=x.message;return}shell();await pull();return}
   if(c('[data-np]')){pic=null;return prev()}
-  if(b=c('[data-z]')){$('dlg').classList.add('pic');$('dimg').src=UR[b.dataset.z+'.jpg']||'';$('dimg').alt='Фото из семейного чата';return $('dlg').showModal()}
+  if(b=c('[data-z]')){const Z=[...D.querySelectorAll('[data-z]')];return View.open(Z.map(x=>({u:UR[x.dataset.z+'.jpg']||'',t:''})),Z.indexOf(b),b)}
   if(b=c('[data-old]')){b.disabled=true;try{const r=await api('chat',{before:Math.min(...M.keys())});take(r);more=r.more;draw(true)}catch(x){b.disabled=false;err(x.message)}return}
   if(b=c('[data-del]')){if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Точно удалить?';return}b.disabled=true;try{await api('unsay',{id:+b.dataset.del});M.delete(+b.dataset.del);draw()}catch(x){err(x.message);b.disabled=false}}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else pull()});timer=setTimeout(pull,1500)}

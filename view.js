@@ -1,0 +1,31 @@
+// просмотр фото: листается пальцем в обе стороны и вниз, после закрытия возвращает ровно туда, где были
+const View=(()=>{let D,T,C,LS=[],i=0,on=false,S=new Map(),g=null,busy=null,back=null,pushed=false,skip=false,wt=0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,q=s=>D.querySelector(s),zoomed=()=>(window.visualViewport?.scale||1)>1.02;
+const place=(k,d,ax,an)=>{const m=S.get(k);if(!m)return;const n=k-i;m.style.transition=an?'transform .28s cubic-bezier(.22,.7,.25,1)':'none';const v=`calc(${n*100}% + ${n*24+d}px)`;m.style.transform=ax=='y'?`translate3d(0,${v},0)`:`translate3d(${v},0,0)`};
+const all=(d,ax,an)=>S.forEach((_,k)=>place(k,d,ax,an));
+function render(){for(const[k,m]of S)if(Math.abs(k-i)>1){m.remove();S.delete(k)}
+ for(const k of[i,i+1,i-1])if(LS[k]&&!S.has(k)){const b=document.createElement('div'),m=new Image();b.className='vi';m.alt=LS[k].t||'Семейное фото';m.draggable=false;m.src=LS[k].u;b.append(m);S.set(k,b);T.append(b)}
+ all(0,'x');S.forEach((m,k)=>m.setAttribute('aria-hidden',k!=i));C.textContent=LS[i].t||'';q('.vn').textContent=LS.length>1?`${i+1} из ${LS.length}`:'';q('.vp').hidden=!i;q('.vx').hidden=i>=LS.length-1}
+const settle=()=>{if(busy){clearTimeout(busy.t);const f=busy.f;busy=null;f()}};
+function go(n,ax='x'){settle();if(!LS[i+n]){all(0,ax,true);return}
+ const f=()=>{i+=n;render()};if(calm)return f();
+ S.forEach((m,k)=>{const z=k-i-n,v=`calc(${z*100}% + ${z*24}px)`;m.style.transition='transform .28s cubic-bezier(.22,.7,.25,1)';m.style.transform=ax=='y'?`translate3d(0,${v},0)`:`translate3d(${v},0,0)`});busy={f,t:setTimeout(()=>{busy=null;f()},290)}}
+const restore=()=>{if(!back)return;back.els.forEach(([e,y])=>{if(e.scrollTop!=y)e.scrollTop=y});if(Math.abs(scrollY-back.y)>1)scrollTo({top:back.y,behavior:'instant'})};
+function hide(){if(!on)return;on=false;settle();g=null;D.close();if(!back.nos)document.documentElement.classList.remove('nos');restore();requestAnimationFrame(()=>{restore();requestAnimationFrame(restore)});S.forEach(m=>m.remove());S.clear()}
+function close(){if(!on)return;hide();if(pushed){pushed=false;skip=true;history.back()}}
+function build(){D=document.createElement('dialog');D.id='vw';D.setAttribute('aria-label','Просмотр фото');D.innerHTML='<div class="vt"></div><p class="vc"><b></b><span class="vn"></span></p><button class="vp" aria-label="Предыдущее фото"><svg viewBox="0 0 20 20"><path d="M12.500 4l-6 6 6 6"/></svg></button><button class="vx" aria-label="Следующее фото"><svg viewBox="0 0 20 20"><path d="M7.500 4l6 6-6 6"/></svg></button><button class="vz">Закрыть</button>';document.body.append(D);T=q('.vt');C=q('.vc b');
+ q('.vz').addEventListener('click',close);q('.vz').addEventListener('touchend',e=>{const t=e.changedTouches[0],r=e.currentTarget.getBoundingClientRect();if(t.clientX<r.left-12||t.clientX>r.right+12||t.clientY<r.top-12||t.clientY>r.bottom+12)return;e.preventDefault();close()});q('.vp').addEventListener('click',()=>go(-1));q('.vx').addEventListener('click',()=>go(1));D.addEventListener('cancel',e=>{e.preventDefault();close()});
+ D.addEventListener('keydown',e=>{const n={ArrowRight:1,ArrowDown:1,PageDown:1,ArrowLeft:-1,ArrowUp:-1,PageUp:-1}[e.key];if(n){e.preventDefault();go(n,/Up|Down/.test(e.key)?'y':'x')}});
+ D.addEventListener('wheel',e=>{if(e.ctrlKey||zoomed())return;e.preventDefault();const d=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX;if(Math.abs(d)<8||e.timeStamp-wt<480)return;wt=e.timeStamp;go(d>0?1:-1,Math.abs(e.deltaY)>Math.abs(e.deltaX)?'y':'x')},{passive:false});
+ const ids=new Set();
+ T.addEventListener('pointerdown',e=>{ids.add(e.pointerId);if(ids.size>1||zoomed()){if(g){all(0,g.ax||'x',true);g=null}return}settle();g={id:e.pointerId,x:e.clientX,y:e.clientY,ax:'',d:0,tr:[]};try{T.setPointerCapture(e.pointerId)}catch{}});
+ T.addEventListener('pointermove',e=>{if(!g||e.pointerId!=g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.ax){if(Math.hypot(dx,dy)<8)return;g.ax=Math.abs(dy)>Math.abs(dx)?'y':'x'}let d=g.ax=='y'?dy:dx;if(!LS[i+(d<0?1:-1)])d*=.28;g.d=d;g.tr.push([e.timeStamp,d]);if(g.tr.length>8)g.tr.shift();all(d,g.ax)});
+ const end=e=>{ids.delete(e.pointerId);if(!g||e.pointerId!=g.id)return;const{ax,d,tr}=g;g=null;if(!ax)return;const a=tr.find(p=>e.timeStamp-p[0]<120),v=a?(d-a[1])/Math.max(16,e.timeStamp-a[0]):0,sz=ax=='y'?T.clientHeight:T.clientWidth,n=d<0?1:-1;
+  if(e.type=='pointerup'&&LS[i+n]&&(Math.abs(d)>Math.min(110,sz*.2)||Math.abs(d)>18&&v*d>0&&Math.abs(v)>.35))go(n,ax);else all(0,ax,true)};
+ T.addEventListener('pointerup',end);T.addEventListener('pointercancel',end);window.visualViewport?.addEventListener('resize',()=>D.classList.toggle('zo',zoomed()));
+ addEventListener('popstate',()=>{if(skip){skip=false;restore();setTimeout(()=>{restore();history.scrollRestoration='auto'},60);return}if(on){pushed=false;hide();setTimeout(()=>{restore();history.scrollRestoration='auto'},60)}})}
+// list: [{u:адрес, t:подпись}], from: нажатая кнопка
+function open(list,k,from){if(!D)build();if(on||!list.length)return;const els=[];for(let e=from?.parentElement;e;e=e.parentElement)if(e.scrollTop&&e!=document.documentElement&&e!=document.body)els.push([e,e.scrollTop]);
+ const H=document.documentElement;back={y:scrollY,els,nos:H.classList.contains('nos')};LS=list;i=Math.max(0,Math.min(k,list.length-1));on=true;H.classList.add('nos');D.classList.remove('zo');D.showModal();render();
+ history.scrollRestoration='manual';history.pushState({ph:1},'');pushed=true}
+return{open,close,get on(){return on}}})();
