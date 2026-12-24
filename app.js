@@ -61,7 +61,7 @@ const CN=FA.slice(1).map((f,j)=>{const V=VW[''],m=V.ids.filter(i=>NO[i].c==f[1])
 const near=(t,c)=>{let d=(t-c)%360;if(d>180)d-=360;if(d<-180)d+=360;return c+d};
 const fit=(w,h,pw,ph)=>Math.max(h/(.768*ph/H),w/(.768*pw/H));
 let vil=false;const AM=()=>VC.R?Math.max(0,VC.w/2/VC.R/rad-(wide?26:15)):1e9,lim=a=>Math.min(AM(),Math.max(-AM(),a));
-function home(k,first){fam=k;vil=false;hot=false;va=vt=0;VC=vw(k?FA[k][1]:'');const V=VC;goal.t=k?5:8;goal.ox=0;[goal.x,goal.z]=V.BX;let a=0;
+function home(k,first){stage.classList.toggle('far',!!k);fam=k;vil=false;hot=false;va=vt=0;VC=vw(k?FA[k][1]:'');const V=VC;goal.t=k?5:8;goal.ox=0;[goal.x,goal.z]=V.BX;let a=0;
  if(k){const h=V.top;goal.y=h/2;base=fit(Math.min(V.w+2.2,wide?14:6.7),h+2.5,W*(wide?.72:1),H*(wide?.68:.6));base=Math.max(base,wide?10:8.6);goal.oy=wide?H*.05:H*.03;const u=[...V.F.values()].filter(q=>q[1]>=Math.max(...[...V.F.values()].map(z=>z[1]))-1);a=lim(u.reduce((s,q)=>s+q[0],0)/u.length*1.12/V.R/rad)}
  else{const n=new Map();V.face.forEach((f,i)=>n.set(f,(n.get(f)||0)+(NO[i].ph?1:.2)));{const m=V.ids.filter(i=>NO[i].c==FA[1][1]),q=[0,2].map(k=>m.reduce((s,i)=>s+V.P.get(i)[k],0)/(m.length||1)-V.BX[k/2]);a=Math.atan2(q[0],q[1])/rad}goal.y=V.top*.5-(wide?.15:.4);base=fit(wide?13:7.4,V.top+2.4,W*(wide?.8:1),H*(wide?.84:.7));goal.oy=wide?H*.02:H*.03}
  cur.a=near(cur.a,a);goal.a=a;if(!k)last0=a;zoom=1;goal.d=V.R+base;place();document.querySelectorAll('#fam button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}
@@ -104,12 +104,12 @@ $('wb').addEventListener('click',e=>{if(e.target.closest('[data-ed]'))Edit.perso
 // один палец: вращение и наклон, картинка идёт ровно за пальцем; два пальца: приближение к точке между ними и сдвиг
 const pt=new Map(),TR=[];let pin=null,hot=false;const T0=-6,TM=()=>vil?62:20,ppu=z=>H*1.3025/z,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const slide=(dx,dy)=>{const a=goal.a*rad,V=VC;if(V.R)goal.a=lim(goal.a+dx/V.R/rad);else{goal.x=clamp(goal.x+Math.cos(a)*dx,V.BX[0]-V.RM,V.BX[0]+V.RM);goal.z=clamp(goal.z-Math.sin(a)*dx,V.BX[1]-V.RM,V.BX[1]+V.RM)}goal.y=clamp(goal.y+dy,-1.6,V.top+.5)};
-const zm=(k,x=W/2,y=H/2,soft)=>{if(sel!=null)return;const R=VC.R,d0=goal.d-R;zoom=clamp(zoom*k,.2,1.9);goal.d=R+base*zoom;const q=1/ppu(d0)-1/ppu(goal.d-R);slide((x-W/2)*q,-(y-H/2)*q);spin=false;hot=!soft};
+const zm=(k,x=W/2,y=H/2,soft)=>{if(sel!=null)return;const R=VC.R,d0=goal.d-R;zoom=clamp(zoom*k,.2,1.9);stage.classList.add('far');goal.d=R+base*zoom;const q=1/ppu(d0)-1/ppu(goal.d-R);slide((x-W/2)*q,-(y-H/2)*q);spin=false;hot=!soft};
 const local=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 stage.addEventListener('pointerdown',e=>{if(e.target.closest('.ui,.zm'))return;pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size==1){moved=false;va=vt=0;TR.length=0;if(sel==null){goal.a=cur.a;goal.t=cur.t}drag={x:e.clientX,y:e.clientY,id:e.pointerId}}pin=null});
 addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p){if(e.pointerType=='mouse'&&!e.buttons){const h=e.target==ov?hit(...local(e)):null;if(h!=hv){hv=h;stage.style.cursor=h==null?'':'pointer'}}return}const dx=e.clientX-p[0],dy=e.clientY-p[1];
  if(pt.size>1){moved=true;p[0]=e.clientX;p[1]=e.clientY;const q=[...pt.values()],r=stage.getBoundingClientRect(),n={d:Math.hypot(q[0][0]-q[1][0],q[0][1]-q[1][1]),x:(q[0][0]+q[1][0])/2-r.left,y:(q[0][1]+q[1][1])/2-r.top};if(pin&&n.d&&sel==null){zm(pin.d/n.d,n.x,n.y);const u=ppu(goal.d-VC.R);slide((pin.x-n.x)/u,(n.y-pin.y)/u)}pin=n;return}
- if(!moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return;moved=true;spin=false;$('hint').style.opacity=0;p[0]=e.clientX;p[1]=e.clientY;return}
+ if(!moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return;moved=true;spin=false;stage.classList.add('far');p[0]=e.clientX;p[1]=e.clientY;return}
  p[0]=e.clientX;p[1]=e.clientY;if(sel!=null)return;hot=true;const k=VC.R?57.3/(ppu(Math.max(2,cur.d-VC.R))*VC.R):clamp(57.3/(ppu(cur.d)*(wide?3.2:2.7)),.1,.5);goal.a=lim(goal.a-dx*k);goal.t=clamp(goal.t+dy*k*.75,T0,TM());TR.push([e.timeStamp,goal.a,goal.t]);if(TR.length>12)TR.shift()});
 const up=e=>{if(!pt.delete(e.pointerId))return;pin=null;if(pt.size){const[id,p]=[...pt][0];drag={x:p[0],y:p[1],id};TR.length=0;return}
  if(sel!=null&&moved&&drag&&e.type=='pointerup'){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.3)go(dx<0?1:-1)}
