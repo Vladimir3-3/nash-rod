@@ -10,7 +10,7 @@ const last=()=>{let m=0;for(const k of M.keys())m=Math.max(m,k);return m};
 function badge(){const w=me(),n=[...M.values()].filter(m=>m.id>seen&&m.p!=w).length,b=$('chn');b.hidden=!n;b.textContent=n>39?'40+':n;$('ch').setAttribute('aria-label',n?'Семейный чат, новых сообщений: '+n:'Семейный чат')}
 const read=()=>{if(!on||view!='chat'||document.hidden)return;const m=last();if(m>seen){seen=m;ls('rod-read',m)}badge()};
 const take=r=>{Object.assign(UR,r.urls);r.m.forEach(m=>m.gone?M.delete(m.id):M.set(m.id,m))};
-async function pull(){clearTimeout(timer);if(busy)return;busy=true;const f=first;try{const r=await api('chat',{v});take(r);v=r.v;if(f){more=r.more;first=false}fail=0;if(on&&view=='chat'&&(r.m.length||f))draw();read();badge();state('')}catch(e){fail++;if(on)state(e.message)}busy=false;plan()}
+async function pull(){clearTimeout(timer);if(busy)return;busy=true;const f=first;try{const r=await api('chat',{v});take(r);v=r.v;Live.seen(r.rv);if(f){more=r.more;first=false}fail=0;if(on&&view=='chat'&&(r.m.length||f))draw();read();badge();state('')}catch(e){fail++;if(on)state(e.message)}busy=false;plan()}
 const plan=()=>{clearTimeout(timer);if(!document.hidden)timer=setTimeout(pull,Math.min(6e4,(on?4000:45000)*(1+fail)))};
 const state=t=>{const e=D&&q('.err');if(e&&e.dataset.k!='send')e.textContent=t};
 const down=()=>{L.scrollTop=L.scrollHeight};
@@ -59,4 +59,4 @@ function hello(ok){const G=$('gate'),A=folk(),fam=PG.groups.filter(g=>A.some(x=>
  w.addEventListener('click',async e=>{const c=s=>e.target.closest(s);let b;if(b=c('[data-c]')){cl=b.dataset.c;z('input').value='';w.querySelectorAll('[data-c]').forEach(x=>x.setAttribute('aria-pressed',x==b));return flt()}if(b=c('[data-d]'))return step(+b.dataset.d);if(b=c('.cd'))return to(b);
   if(c('[data-sk]')){try{sessionStorage.setItem('rod-skip',1)}catch{}return ok()}
   if((b=c('[data-ok]'))&&cur){b.disabled=true;z('.err').textContent='';try{ME={...ME,...(await api('iam',{p:cur.dataset.p})).me};mem.keep(z('.rm input').checked);ok()}catch(x){z('.err').textContent=x.message;b.disabled=false}}});flt()}
-return{init(){init();you();$('you').addEventListener('click',()=>{open();choose()})},hello}})();
+return{look(){you();if(on&&view=='chat')draw()},init(){init();you();$('you').addEventListener('click',()=>{open();choose()})},hello}})();

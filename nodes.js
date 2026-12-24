@@ -1,7 +1,7 @@
 'use strict';
 // Люди древа на одном 2D-слое: портреты, звёзды и подписи готовятся один раз и дальше только переставляются.
 function makeNodes(cv,NO,KN,im){const g=cv.getContext('2d');let W=1,H=1,D=1,Q=2;const cvs=(w,h)=>{const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);return c};
- const rgba=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`,halo={},S=[],L=[],I=NO.map((n,i)=>{const u=n.ph&&im(n.ph+'-t');if(!u)return null;const m=new Image();m.decoding='async';m.onload=()=>{S[i]=sprite(i);api.dirty=true};m.src=u;return m});
+ const rgba=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`,halo={},S=[],L=[],pic=(n,i)=>{const u=n.ph&&im(n.ph+'-t');if(!u)return null;const m=new Image();m.decoding='async';m.onload=()=>{S[i]=sprite(i);api.dirty=true};m.src=u;return m},I=NO.map(pic);
  const spark=(c,x,y,r,f)=>{const k=r*.13;c.beginPath();c.moveTo(x,y-r);c.quadraticCurveTo(x+k*.6,y-k*.6,x+r,y);c.quadraticCurveTo(x+k*.6,y+k*.6,x,y+r);c.quadraticCurveTo(x-k*.6,y+k*.6,x-r,y);c.quadraticCurveTo(x-k*.6,y-k*.6,x,y-r);c.fillStyle=f;c.fill()};
  function glow(h){if(halo[h])return halo[h];const c=cvs(96,96),x=c.getContext('2d'),q=x.createRadialGradient(48,48,0,48,48,48);q.addColorStop(0,rgba(h,.75));q.addColorStop(.22,rgba(h,.34));q.addColorStop(.5,rgba(h,.1));q.addColorStop(1,rgba(h,0));x.fillStyle=q;x.fillRect(0,0,96,96);return halo[h]=c}
  function sprite(i){const a=NO[i],m=I[i],ph=!!a.ph,B=ph?100:60,c=cvs(B*Q,B*Q),x=c.getContext('2d');x.scale(Q,Q);x.translate(B/2,B/2);x.imageSmoothingQuality='high';
@@ -12,7 +12,7 @@ function makeNodes(cv,NO,KN,im){const g=cv.getContext('2d');let W=1,H=1,D=1,Q=2;
   c._=B;return c}
  function label(i){const t=NO[i].d0||'',x0=g;x0.font='500 14.5px Onest,sans-serif';const w=x0.measureText(t).width+14,c=cvs(w*Q,26*Q),x=c.getContext('2d');x.scale(Q,Q);x.font='500 14.5px Onest,sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.shadowColor='#060a18';x.shadowBlur=5*Q;x.lineWidth=3.4;x.strokeStyle='rgba(6,10,24,.75)';x.strokeText(t,w/2,13);x.shadowBlur=0;x.fillStyle='#fff';x.fillText(t,w/2,13);c._=w;return c}
  const build=()=>{NO.forEach((n,i)=>{S[i]=sprite(i);L[i]=label(i)});api.dirty=true};
- const api={dirty:true,lw:i=>L[i]?L[i]._-10:40,resize(w,h){const d=Math.min(devicePixelRatio||1,w*h>1.4e6?1.5:2);W=w;H=h;if(d!=D||!S.length){D=d;Q=D*1.45;build()}cv.width=Math.round(W*D);cv.height=Math.round(H*D);api.dirty=true},
+ const api={dirty:true,fresh(i,ph){if(ph)I[i]=pic(NO[i],i);S[i]=sprite(i);L[i]=label(i);api.dirty=true},lw:i=>L[i]?L[i]._-10:40,resize(w,h){const d=Math.min(devicePixelRatio||1,w*h>1.4e6?1.5:2);W=w;H=h;if(d!=D||!S.length){D=d;Q=D*1.45;build()}cv.width=Math.round(W*D);cv.height=Math.round(H*D);api.dirty=true},
   draw(q,mk,hv,sel,pre){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.setTransform(D,0,0,D,0,0);g.imageSmoothingQuality='medium';if(pre){pre(g);mk=mk()}
    for(const m of mk){if(m.a<.03)continue;g.globalAlpha=m.a;g.lineWidth=Math.max(1,m.r*.2);g.strokeStyle='#ffe2aa';g.beginPath();g.arc(m.x-m.r*.62,m.y,m.r,0,7);g.moveTo(m.x+m.r*1.62,m.y);g.arc(m.x+m.r*.62,m.y,m.r,0,7);g.stroke()}
    for(const n of q){const a=NO[n.i],s=n.s,c=S[n.i],B=c._*s,ho=n.i==hv||n.i==sel;if(n.a<.02)continue;const z=(a.ph?104:64)*s*(ho?1.25:1);g.globalAlpha=n.a*(ho?.95:.5*n.l);g.drawImage(glow(ho?'#ffffff':a.h),n.x-z/2,n.y-z/2,z,z);g.globalAlpha=n.a;g.drawImage(c,n.x-B/2,n.y-B/2,B,B);

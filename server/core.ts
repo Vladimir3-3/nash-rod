@@ -30,6 +30,7 @@ async function urls(e: Env, want: string[]) {
   if (miss.length) { Object.assign(u, await e.st.sign(miss, 7 * 86400)); await set(e.q, "signed", { exp: ok ? c.exp : now + 7 * 864e5, u }) }
   return Object.fromEntries(want.map((p) => [p, u[p]]));
 }
+const last = async (q: Q) => (await q("select coalesce(max(id),0)::int n from rod.log"))[0].n;
 const files = (it: any[], page: any) => { const s = new Set<string>(Object.keys(page?.al || {})); for (const x of it) { const d = x.d; if (d.ph) { s.add(d.ph + ".jpg"); s.add(d.ph + "-t.jpg") } (d.dc || []).forEach((f: string) => s.add(f + ".jpg")); if (d.i) s.add(d.i + ".jpg") } return [...s] };
 async function newSession(q: Q, name: string, admin: boolean) { const t = rnd(); await q("insert into rod.sessions(token,name,admin) values($1,$2,$3)", [await sha(t), name, admin]); return { t, name, admin } }
 const pass = (v: unknown) => { const s = typeof v == "string" ? v : ""; if (s.length < 8 || s.length > 72) throw new Err(400, "Пароль: от 8 до 72 знаков"); return s };
@@ -70,7 +71,7 @@ export async function run(e: Env, b: any): Promise<any> {
   }
   if (!s) throw new Err(401, "Войдите ещё раз");
   if (a == "logout") { await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
-  if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "load") { const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
   if (a == "upload") {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
@@ -78,22 +79,28 @@ export async function run(e: Env, b: any): Promise<any> {
     await e.st.put(base + (b.thumb ? "-t" : "") + ".jpg", bin); return { base };
   }
   if (a == "save") {
-    const it = list(b.items, 12); if (!it.length) throw new Err(400, "Нечего сохранять"); const g = rnd(8);
-    return e.tx(async (q) => {
+    const it = list(b.items, 12); if (!it.length) throw new Err(400, "Нечего сохранять"); const g = rnd(8), out: any[] = [];
+    await e.tx(async (q) => {
+      out.length = 0;
       for (const x of it) {
         if (!ID.test(String(x.id))) throw new Err(400, "Неверный номер");
         const o = (await q("select kind,d,rev,gone from rod.items where id=$1 for update", [x.id]))[0];
-        if (o ? o.gone || o.rev !== x.rev : x.rev) throw new Err(409, "Эту карточку только что изменил кто-то ещё. Обновите страницу и повторите.");
+        if (o?.gone || !o && x.rev) throw new Err(409, "Этого уже нет в древе. Обновите страницу.");
+        // Карточку успели поправить, пока форма была открыта: берём свежую и накладываем только то, что человек изменил сам
+        if (o && o.rev !== x.rev) {
+          if (!x.was) throw new Err(409, "Страница открыта давно, данные уже другие. Обновите страницу и повторите.");
+          if (!x.gone) { const was: any = clean(o.kind, x.was), now: any = clean(o.kind, x.d); x.d = { ...o.d }; for (const k in now) if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) x.d[k] = now[k] }
+        }
         if (o && x.gone) {
           if (o.kind == "photo" && !s.admin && !(o.d.p || []).includes(s.p) && !(await q("select 1 from rod.log where item=$1 and before is null and who=$2 limit 1", [x.id, s.name])).length) throw new Err(403, "Удалить фото может тот, кто на нём отмечен или кто его добавил");
-          await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); continue }
+          await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); out.push({ id: x.id, gone: true }); continue }
         const kind = o ? o.kind : String(x.kind), c: any = clean(kind, x.d); if (kind == "memo") c.by = o ? o.d.by : s.name; const d = JSON.stringify(c);
-        if (o) await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1", [x.id, d]);
-        else await q("insert into rod.items(id,kind,ord,d) values($1,$2,(select coalesce(max(ord),0)+1 from rod.items),$3::text::jsonb)", [x.id, kind, d]);
+        out.push((o ? await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1 returning id,kind,ord,d,rev", [x.id, d])
+          : await q("insert into rod.items(id,kind,ord,d) values($1,$2,(select coalesce(max(ord),0)+1 from rod.items),$3::text::jsonb) returning id,kind,ord,d,rev", [x.id, kind, d]))[0]);
         await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)", [g, s.name, x.id, kind, o ? JSON.stringify(o.d) : null, d]);
       }
-      return { g };
     });
+    return { g, items: out, rv: await last(q), urls: await urls(e, files(out.filter((x) => !x.gone), {})) };
   }
   const own = s.admin || s.via != "password";
   // Новая личная ссылка: владелец древа любому, остальные только себе на другое устройство
@@ -126,7 +133,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const v = Math.max(0, Math.floor(Number(b.v) || 0)), old = Math.max(0, Math.floor(Number(b.before) || 0)), F = "id::int id,v::int v,at,who,p,t,i,r,gone", N = 40;
     const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
     const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
-    return { v: top, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    return { v: top, rv: await last(q), more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
   }
   if (a == "say") {
     const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");
