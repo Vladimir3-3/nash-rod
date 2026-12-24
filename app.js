@@ -30,7 +30,7 @@ function start(D){RAW=D.items;
  SG=D.urls;PG=D.page;IT=new Map(RAW.map(x=>[x.id,x]));
 const PE=RAW.filter(x=>x.kind=='person'),ri=PE.findIndex(x=>x.id==PG.root);if(ri>0)PE.unshift(PE.splice(ri,1)[0]);
 const ix=new Map(PE.map((x,i)=>[x.id,i])),idx=a=>(a||[]).map(k=>ix.get(k)).filter(k=>k!=null);
-const homes=t=>String(t||'').split(/\s*;\s*/).filter(Boolean).join(' и ');
+const homes=t=>String(t||'').split(/\s*;\s*/).filter(Boolean).join(' / ');
 const NO=PE.map(({id,d})=>({...d,id,bk:isPast(id,d)&&!!d.ph,h:C[d.c],n:esc(d.n),o:esc(d.o),f:esc(d.f),lv:isPast(id,d)?'':esc(homes(d.lv)),k:esc((t=>t&&t[0].toUpperCase()+t.slice(1))([d.yr,d.pl||(isPast(id,d)?'':homes(d.lv))].filter(Boolean).join(', '))),g:esc((PG.groups.find(g=>g[1]==d.c&&g[1]!='w')||[''])[0]),d0:String(d.n||''),yr:esc(d.yr),pl:esc(d.pl),src:esc(d.src),s:esc(d.s),st:d.st.map(esc),aw:d.aw.map(q=>q.map(esc)),pa:idx(d.pa),q:d.s=='Выведено из отчества'}));
 const KN=NO.map((n,i)=>Math.max(n.kc||0,NO.filter(m=>m.pa.includes(i)).length));
 const PR=[];PE.forEach(({d},a)=>idx(d.mt).forEach(b=>{if(!PR.some(p=>p.includes(a)&&p.includes(b)))PR.push([a,b])}));
