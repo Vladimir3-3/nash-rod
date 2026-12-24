@@ -1,0 +1,22 @@
+'use strict';
+// Люди древа на одном 2D-слое: портреты, звёзды и подписи готовятся один раз и дальше только переставляются.
+function makeNodes(cv,NO,KN,im){const g=cv.getContext('2d');let W=1,H=1,D=1,Q=2;const cvs=(w,h)=>{const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);return c};
+ const rgba=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`,halo={},S=[],L=[],I=NO.map((n,i)=>{const u=n.ph&&im(n.ph+'-t');if(!u)return null;const m=new Image();m.decoding='async';m.onload=()=>{S[i]=sprite(i);api.dirty=true};m.src=u;return m});
+ const spark=(c,x,y,r,f)=>{const k=r*.13;c.beginPath();c.moveTo(x,y-r);c.quadraticCurveTo(x+k*.6,y-k*.6,x+r,y);c.quadraticCurveTo(x+k*.6,y+k*.6,x,y+r);c.quadraticCurveTo(x-k*.6,y+k*.6,x-r,y);c.quadraticCurveTo(x-k*.6,y-k*.6,x,y-r);c.fillStyle=f;c.fill()};
+ function glow(h){if(halo[h])return halo[h];const c=cvs(96,96),x=c.getContext('2d'),q=x.createRadialGradient(48,48,0,48,48,48);q.addColorStop(0,rgba(h,.75));q.addColorStop(.22,rgba(h,.34));q.addColorStop(.5,rgba(h,.1));q.addColorStop(1,rgba(h,0));x.fillStyle=q;x.fillRect(0,0,96,96);return halo[h]=c}
+ function sprite(i){const a=NO[i],m=I[i],ph=!!a.ph,B=ph?100:60,c=cvs(B*Q,B*Q),x=c.getContext('2d');x.scale(Q,Q);x.translate(B/2,B/2);x.imageSmoothingQuality='high';
+  if(ph){x.save();x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=9*Q;x.shadowOffsetY=4*Q;x.beginPath();x.arc(0,0,34.5,0,7);x.fillStyle='#0a0f1e';x.fill();x.restore();x.save();x.beginPath();x.arc(0,0,31,0,7);x.clip();x.fillStyle='#1a2338';x.fill();if(m&&m.complete&&m.naturalWidth)x.drawImage(m,-31,-31,62,62);
+   let q=x.createRadialGradient(-2,-5,17,0,0,31.5);q.addColorStop(0,'rgba(5,10,24,0)');q.addColorStop(1,'rgba(5,10,24,.5)');x.fillStyle=q;x.fillRect(-31,-31,62,62);x.restore();x.lineWidth=2;x.strokeStyle=a.h;x.beginPath();x.arc(0,0,32,0,7);x.stroke();x.lineWidth=.8;x.strokeStyle=rgba(a.h,.45);x.beginPath();x.arc(0,0,35,0,7);x.stroke()}
+  else{const r=a.q?12:19;x.save();x.shadowColor=a.h;x.shadowBlur=7*Q;spark(x,0,0,r,a.q?a.h:'#fff');x.restore();spark(x,0,0,r,a.q?a.h:'#fff')}
+  const n=KN[i];if(n){const R=ph?40:21,k=Math.min(n,12),st=Math.min(ph?22:34,300/k);x.fillStyle=a.h;x.shadowColor=a.h;x.shadowBlur=3*Q;for(let z=0;z<k;z++){const t=(-90+(z-(k-1)/2)*st)*Math.PI/180;x.beginPath();x.arc(R*Math.cos(t),R*Math.sin(t),ph?2.5:1.9,0,7);x.fill()}}
+  c._=B;return c}
+ function label(i){const t=NO[i].d0||'',x0=g;x0.font='500 14.5px Onest,sans-serif';const w=x0.measureText(t).width+14,c=cvs(w*Q,26*Q),x=c.getContext('2d');x.scale(Q,Q);x.font='500 14.5px Onest,sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.shadowColor='#060a18';x.shadowBlur=5*Q;x.lineWidth=3.4;x.strokeStyle='rgba(6,10,24,.75)';x.strokeText(t,w/2,13);x.shadowBlur=0;x.fillStyle='#fff';x.fillText(t,w/2,13);c._=w;return c}
+ const build=()=>{NO.forEach((n,i)=>{S[i]=sprite(i);L[i]=label(i)});api.dirty=true};
+ const api={dirty:true,lw:i=>L[i]?L[i]._-10:40,resize(w,h){const d=Math.min(devicePixelRatio||1,w*h>1.4e6?1.5:2);W=w;H=h;if(d!=D||!S.length){D=d;Q=D*1.45;build()}cv.width=Math.round(W*D);cv.height=Math.round(H*D);api.dirty=true},
+  draw(q,mk,hv,sel){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.setTransform(D,0,0,D,0,0);g.imageSmoothingQuality='medium';
+   for(const m of mk){if(m.a<.03)continue;g.globalAlpha=m.a;g.lineWidth=Math.max(1,m.r*.2);g.strokeStyle='#ffe2aa';g.beginPath();g.arc(m.x-m.r*.62,m.y,m.r,0,7);g.moveTo(m.x+m.r*1.62,m.y);g.arc(m.x+m.r*.62,m.y,m.r,0,7);g.stroke()}
+   for(const n of q){const a=NO[n.i],s=n.s,c=S[n.i],B=c._*s,ho=n.i==hv||n.i==sel;if(n.a<.02)continue;const z=(a.ph?104:64)*s*(ho?1.25:1);g.globalAlpha=n.a*(ho?.95:.5*n.l);g.drawImage(glow(ho?'#ffffff':a.h),n.x-z/2,n.y-z/2,z,z);g.globalAlpha=n.a;g.drawImage(c,n.x-B/2,n.y-B/2,B,B);
+    if(a.ph&&n.dk>.02){g.globalAlpha=n.a*n.dk;g.fillStyle='#090e20';g.beginPath();g.arc(n.x,n.y,33*s,0,7);g.fill()}if(ho&&a.ph){g.globalAlpha=n.a;g.lineWidth=2.4*s;g.strokeStyle='#fff';g.beginPath();g.arc(n.x,n.y,32.4*s,0,7);g.stroke()}}
+   for(const n of q){if(n.la<.03)continue;const c=L[n.i],k=n.ls,w=c._*k,h=26*k;g.globalAlpha=n.la;g.drawImage(c,n.x-w/2,n.y+n.lt-h/2,w,h)}g.globalAlpha=1;api.dirty=false}};
+ if(document.fonts){document.fonts.load('500 14.5px Onest','Ая').then(()=>{NO.forEach((n,i)=>L[i]=label(i));api.dirty=true},()=>{})}
+ return api}

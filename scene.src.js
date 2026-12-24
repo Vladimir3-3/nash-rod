@@ -1,9 +1,9 @@
-import {WebGLRenderer,Scene,PerspectiveCamera,OrthographicCamera,PlaneGeometry,Mesh,ShaderMaterial,TextureLoader,RepeatWrapping,ClampToEdgeWrapping,LinearFilter,Points,BufferGeometry,Float32BufferAttribute,AdditiveBlending,CubicBezierCurve3,TubeGeometry,Vector3,Vector2,Color,LineLoop,LineSegments,LineBasicMaterial,Group,BoxGeometry,MeshBasicMaterial,CanvasTexture,Sprite,SpriteMaterial,CylinderGeometry,DoubleSide,CircleGeometry,Shape,ExtrudeGeometry} from 'three';
+import {WebGLRenderer,Scene,PerspectiveCamera,OrthographicCamera,PlaneGeometry,Mesh,ShaderMaterial,TextureLoader,RepeatWrapping,ClampToEdgeWrapping,LinearFilter,Points,BufferGeometry,Float32BufferAttribute,AdditiveBlending,CubicBezierCurve3,DataTexture,RGBAFormat,FloatType,NearestFilter,Vector3,Vector2,Color,LineLoop,LineSegments,LineBasicMaterial,Group,BoxGeometry,MeshBasicMaterial,CanvasTexture,Sprite,SpriteMaterial,CylinderGeometry,DoubleSide,CircleGeometry,Shape,ExtrudeGeometry} from 'three';
 window.makeScene=function(cv,D){
- const ren=new WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});ren.autoClear=false;
+ const ren=new WebGLRenderer({canvas:cv,antialias:(devicePixelRatio||1)<1.6,powerPreference:'high-performance'});ren.autoClear=false;
  const bg=new Scene(),sc=new Scene(),oc=new OrthographicCamera(-1,1,1,-1,0,1),cam=new PerspectiveCamera(42,1,.1,100),TL=new TextureLoader(),V=(x,y,z)=>new Vector3(x,y,z);
  const tx=(u,rep=true)=>{const t=TL.load(u,()=>dirty=true);t.wrapS=rep?RepeatWrapping:ClampToEdgeWrapping;t.wrapT=ClampToEdgeWrapping;t.generateMipmaps=false;t.minFilter=t.magFilter=LinearFilter;return t};let dirty=true;
- const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1}};
+ const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1},cd:{value:20}};
  bg.add(Object.assign(new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{...U,p:{value:tx('pano.webp')},a:{value:tx('land1.webp')},b:{value:tx('land2.webp')},c:{value:tx('land3.webp')}},
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`uniform vec2 res;uniform float az,hz,ppd;uniform sampler2D p,a,b,c;
@@ -18,16 +18,19 @@ window.makeScene=function(cv,D){
   big=step(m,2.6);float r=(1.1+max(0.,5.2-m)*.52)*dpr;gl_PointSize=mix(r*1.6,r*5.,big);a=clamp(.24+(6.4-m)*.2,.12,1.)*(.78+.22*sin(t*(1.+s*2.)+s*40.))*smoothstep(1.,14.,position.y);c=s<.3?vec3(.72,.82,1.):s<.75?vec3(.94,.96,1.):s<.9?vec3(1.,.92,.78):vec3(1.,.78,.58);}`,
   fragmentShader:'varying vec3 c;varying float a,big;void main(){float d=length(gl_PointCoord-.5)*2.;float g=mix(smoothstep(1.,.35,d),smoothstep(.3,.12,d)+pow(max(0.,1.-d),3.)*.55,big);gl_FragColor=vec4(c,g*a);}'})),{frustumCulled:false}));}
  // узлы
- const rad=Math.PI/180,pos=D.nodes.map(n=>V(...n.p));
+ const rad=Math.PI/180;
  const halo=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),q=g.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,'rgba(255,255,255,.9)');q.addColorStop(.18,'rgba(255,255,255,.42)');q.addColorStop(.45,'rgba(255,255,255,.12)');q.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=q;g.fillRect(0,0,128,128);return new CanvasTexture(c)})();
- const halos=D.nodes.map((n,i)=>{const s=new Sprite(new SpriteMaterial({map:halo,color:n.c,transparent:true,opacity:.5,blending:AdditiveBlending,depthWrite:false}));s.position.copy(pos[i]);s.scale.setScalar(n.ph?1.5:1.05);sc.add(s);return s});
- // ветви
- const T={value:0},lines=D.links.map((l,li)=>{const cu=new CubicBezierCurve3(...l.p.map(q=>V(...q)));
-  const u={on:{value:0},dim:{value:1},c:{value:new Color(l.c)},v:{value:l.v?1:0},t:T,ph:{value:(li*.37)%1}},mk=(r,k)=>new Mesh(new TubeGeometry(cu,48,r,8,false),new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,k:{value:k}},vertexShader:'varying vec2 w;void main(){w=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'uniform vec3 c;uniform float on,dim,v,t,k,ph;varying vec2 w;void main(){if(v>.5&&fract(w.x*22.)>.42)discard;float f=fract(w.x-t*.16+ph),p=smoothstep(.82,1.,f);float a=mix(.5,1.,on)*dim+p*mix(.25,1.,on)*dim;gl_FragColor=vec4(mix(c,vec3(1.),on*.35+p*.4),a*k);}'}));
-  const w=l.w||1;sc.add(mk(.0125*w,.95),mk(.045*w,.16));return u});
- // кольца пар
- const rt=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');for(const[w,a]of[[13,.22],[6,1]]){g.lineWidth=w;g.strokeStyle=`rgba(255,226,170,${a})`;for(const x of[48,80]){g.beginPath();g.arc(x,64,25,0,7);g.stroke()}}return new CanvasTexture(c)})(),marks=D.marks.map(m=>{const q=new Sprite(new SpriteMaterial({map:rt,transparent:true,opacity:.95,depthWrite:false}));q.position.set(...m.p);q.scale.setScalar(.36);q.renderOrder=3;sc.add(q);return q});
+ // все ветви одним объектом: лента постоянной экранной ширины, концы следуют за раздвинутыми людьми
+ const T={value:0},NL=Math.max(1,D.links.length),NN=Math.max(1,D.nodes.length),mkT=n=>{const t=new DataTexture(new Float32Array(n*4),n,1,RGBAFormat,FloatType);t.minFilter=t.magFilter=NearestFilter;t.needsUpdate=true;return t},LT=mkT(NL),OT=mkT(NN),Lg=D.links.map(()=>[0,1]);D.links.forEach((l,i)=>LT.image.data.set([0,1,0,0],i*4));
+ {const M=40,p=[],n=[],u=[],e=[],c=[],m=[],ix=[],q=V(0,0,0);D.links.forEach((l,li)=>{const cu=new CubicBezierCurve3(...l.p.map(q=>V(...q))),k=new Color(l.c),b=p.length/3;for(let i=0;i<=M;i++){const t=i/M;cu.getPoint(t,q);const w=cu.getTangent(t);for(const z of[-1,1]){p.push(q.x,q.y,q.z);n.push(w.x,w.y,w.z);u.push(t,z);e.push(...l.e,li);c.push(k.r,k.g,k.b);m.push(l.w||1,l.v?1:0,(li*.37)%1)}if(i<M){const o=b+i*2;ix.push(o,o+1,o+2,o+1,o+3,o+2)}}});
+  const g=new BufferGeometry(),A=(k,a,z)=>g.setAttribute(k,new Float32BufferAttribute(a,z));A('position',p,3);A('tg',n,3);A('us',u,2);A('e',e,4);A('lc',c,3);A('lm',m,3);g.setIndex(ix);
+  sc.add(Object.assign(new Mesh(g,new ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:DoubleSide,blending:AdditiveBlending,uniforms:{t:T,res:U.res,dpr:U.dpr,cd:U.cd,LT:{value:LT},OT:{value:OT}},
+   vertexShader:`attribute vec3 tg,lc,lm;attribute vec2 us;attribute vec4 e;uniform sampler2D LT,OT;uniform vec2 res;uniform float dpr,cd;varying vec3 c,m;varying vec2 w;varying float d,h,core,al;varying vec2 st;
+   vec2 O(float i){return texelFetch(OT,ivec2(int(i+.5),0),0).xy;}
+   void main(){vec4 a=projectionMatrix*modelViewMatrix*vec4(position,1.),b=projectionMatrix*modelViewMatrix*vec4(position+tg*.03,1.);float z=max(a.w,.05);vec2 r=res*.5,s=a.xy/z*r,q=b.xy/max(b.w,.05)*r-s;float l=length(q);q=l>1e-4?q/l:vec2(1.,0.);
+    core=dpr*lm.x*clamp(13./z,.5,1.5)*.8;h=core+7.*dpr;vec2 o=mix((O(e.x)+O(e.y))*.5,O(e.z),us.x)*vec2(1.,-1.)*dpr;s+=o+vec2(-q.y,q.x)*us.y*h;d=us.y;w=us;c=lc;m=lm;st=texelFetch(LT,ivec2(int(e.w+.5),0),0).xy;al=smoothstep(.4,1.6,a.w)*mix(1.,.3,smoothstep(cd-.5,cd+4.5,a.w));gl_Position=vec4(s/r,0.,1.);}`,
+   fragmentShader:`uniform float t,dpr;varying vec3 c,m;varying vec2 w,st;varying float d,h,core,al;void main(){if(m.y>.5&&fract(w.x*22.)>.42)discard;float q=abs(d)*h,f=fract(w.x-t*.16+m.z),p=smoothstep(.82,1.,f);
+    float a=(mix(.6,1.,st.x)+p*mix(.25,.9,st.x))*st.y*al,k=(1.-smoothstep(core-.8,core+.8,q))*.95+exp(-q/(2.4*dpr))*(1.-abs(d))*.3;gl_FragColor=vec4(mix(c,vec3(1.),st.x*.3+p*.4),a*k);}`})),{frustumCulled:false}))}
  // кольца поколений
  D.rings.forEach(([y,r],k)=>{const a=[],b=[];for(let i=0;i<180;i++){const t=i*2*rad;a.push(r*Math.sin(t),y,r*Math.cos(t))}for(let i=0;i<72;i++){const t=i*5*rad,q=i%6?.045:.12;b.push(r*Math.sin(t),y,r*Math.cos(t),(r+q)*Math.sin(t),y,(r+q)*Math.cos(t))}
   const m=new LineBasicMaterial({color:'#f0cf98',transparent:true,opacity:.2,depthWrite:false}),g=new BufferGeometry(),h=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(a,3));h.setAttribute('position',new Float32BufferAttribute(b,3));sc.add(new LineLoop(g,m),new LineSegments(h,m))});
@@ -49,11 +52,12 @@ window.makeScene=function(cv,D){
   for(let i=0;i<26;i++){const t=(i/26)*360*rad;if(Math.abs(((t/rad+180)%360)-180)<16)continue;const m=box(.025,.17,.025,1.45*Math.sin(t),.08,1.25*Math.cos(t),'#2c2a2c')}
   const pl=new Sprite(new SpriteMaterial({map:halo,color:'#ff9a3c',transparent:true,opacity:.26,blending:AdditiveBlending,depthWrite:false}));pl.position.y=.2;pl.scale.set(4.4,1.7,1);hs.add(pl);
   hs.position.y=-1.72;hs.rotation.y=.35;hs.scale.setScalar(.86);sc.add(hs)}
- const v=V(0,0,0);let W=1,H=1;
- return{pos,ux:o=>[cam.matrixWorld.elements[0],cam.matrixWorld.elements[2]],resize(w,h){W=w;H=h;const d=Math.min(devicePixelRatio||1,2);ren.setPixelRatio(d);ren.setSize(w,h,false);U.res.value.set(w*d,h*d);U.dpr.value=d;U.ppd.value=h/68*d;cam.aspect=w/h},
-  light(on,sel,mk){lines.forEach((u,i)=>{u.on._=on&&on.has(i)?1:0;u.dim._=!on||on.has(i)?1:.1});halos.forEach((s,i)=>s.material._=sel==null?.5:sel.has(i)?.8:.06);marks.forEach((s,i)=>s.material._=!mk||mk.has(i)?.95:.07)},
-  frame(s,time){T.value=U.t.value=time;for(const u of lines){u.on.value+=((u.on._||0)-u.on.value)*.09;u.dim.value+=((u.dim._??1)-u.dim.value)*.09}for(const h of halos)h.material.opacity+=((h.material._??.5)-h.material.opacity)*.09;for(const h of marks)h.material.opacity+=((h.material._??.95)-h.material.opacity)*.09;
-   const a=s.a*rad;const tl=s.t*rad,cd=Math.cos(tl)*s.d;cam.position.set(s.x+Math.sin(a)*cd,s.y+Math.sin(tl)*s.d,s.z+Math.cos(a)*cd);cam.lookAt(s.x,s.y,s.z);cam.setViewOffset(W,H,s.ox,s.oy,W,H);cam.updateMatrixWorld();
-   const d=U.dpr.value;U.az.value=205-s.a+s.ox/(U.ppd.value/d);U.hz.value=(H*.17+(s.t-3)*H*.0085-(s.y-2.75)*H*.022+s.oy*.4)*d;ren.clear();ren.render(bg,oc);ren.clearDepth();ren.render(sc,cam)},
-  at(i,o){v.copy(pos[i]).applyMatrix4(cam.matrixWorldInverse);o.z=-v.z;v.applyMatrix4(cam.projectionMatrix);o.x=(v.x*.5+.5)*W;o.y=(.5-v.y*.5)*H;return o}}
+ const v=V(0,0,0);let W=1,H=1,q=1;
+ const api={off:OT.image.data,resize(w,h){W=w;H=h;const d=Math.max(1,Math.min(devicePixelRatio||1,w*h>1.4e6?1.5:2)*q);ren.setPixelRatio(d);ren.setSize(w,h,false);U.res.value.set(w*d,h*d);U.dpr.value=d;U.ppd.value=h/68*d;cam.aspect=w/h},
+  quality(k){q=k;api.resize(W,H)},
+  light(on){Lg.forEach((l,i)=>{l[0]=on&&on.has(i)?1:0;l[1]=!on||on.has(i)?1:.1})},
+  cam(s){const a=s.a*rad,tl=s.t*rad,cd=Math.cos(tl)*s.d;cam.position.set(s.x+Math.sin(a)*cd,s.y+Math.sin(tl)*s.d,s.z+Math.cos(a)*cd);cam.lookAt(s.x,s.y,s.z);cam.setViewOffset(W,H,s.ox,s.oy,W,H);cam.updateMatrixWorld()},
+  at(p,o){v.set(p[0],p[1],p[2]).applyMatrix4(cam.matrixWorldInverse);o.z=-v.z;v.applyMatrix4(cam.projectionMatrix);o.x=(v.x*.5+.5)*W;o.y=(.5-v.y*.5)*H;return o},
+  frame(s,time,dt){T.value=U.t.value=time;const k=1-Math.exp(-dt*7),L=LT.image.data;Lg.forEach((l,i)=>{L[i*4]+=(l[0]-L[i*4])*k;L[i*4+1]+=(l[1]-L[i*4+1])*k});LT.needsUpdate=OT.needsUpdate=true;U.cd.value=s.d;
+   const d=U.dpr.value;U.az.value=205-s.a+s.ox/(U.ppd.value/d);U.hz.value=(H*.17+(s.t-3)*H*.0085-(s.y-2.75)*H*.022+s.oy*.4)*d;ren.clear();ren.render(bg,oc);ren.clearDepth();ren.render(sc,cam)}};return api
 };
