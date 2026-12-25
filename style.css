@@ -154,3 +154,5 @@ blockquote{margin:0 0 14px;padding:16px 18px;background:#ffffff0d;border-radius:
 @media(max-width:859px){#ch,#sh{position:absolute}#sh{right:auto;left:calc(14px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top))}}
 .sfe{display:grid;gap:16px;font-size:17.5px;line-height:1.5}.sfe b{font-weight:500;color:var(--gold)}
 #sea{width:auto;min-height:50px;padding:0 20px;border:0;border-radius:26px;background:#27314a;text-align:center}
+
+#up{position:fixed;z-index:14;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:54px;height:54px;padding:13px;border:0;border-radius:50%;background:#27314a;box-shadow:0 0 0 1px #ffffff2b,0 8px 26px #000a;color:var(--gold);opacity:0;transform:translateY(12px);transition:opacity .2s,transform .2s}#up.on{opacity:1;transform:none}#up svg{display:block;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
