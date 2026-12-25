@@ -24,7 +24,7 @@ revoke all on sequence rod.chat_v from public;
 alter table rod.sessions add column id bigint generated always as identity;
 alter table rod.sessions add column via text not null default 'password';
 alter table rod.sessions add column dev text not null default '';
-create table rod.invites(token text primary key, id bigint generated always as identity, p text not null, name text not null, admin boolean not null default false, kind text not null default 'link' check (kind in ('link','home')), by text not null, created timestamptz not null default now(), exp timestamptz not null, used timestamptz);
+create table rod.invites(token text primary key, id bigint generated always as identity, p text not null, name text not null, admin boolean not null default false, kind text not null default 'link' check (kind in ('link','home')), by text not null, created timestamptz not null default now(), exp timestamptz not null, used timestamptz, sid bigint);
 create index on rod.invites(p);
 alter table rod.invites enable row level security;
 revoke all on rod.invites from public;

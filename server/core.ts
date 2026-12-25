@@ -103,19 +103,21 @@ export async function run(e: Env, b: any): Promise<any> {
   const s = b?.t ? (await q("update rod.sessions set seen=now() where token=$1 and seen>now()-interval '400 days' returning name,admin,p,via,id::int id", [await sha(String(b.t))]))[0] : null;
   // Личная ссылка: сначала показываем, для кого она, и сгорает она только после нажатия «Да, это я»
   if (a == "peek" || a == "claim") {
-    await limit(e); const h = await sha(String(b.i || "")), v = (await q("select i.p,i.name,i.admin,i.kind,i.used is null and i.exp>now() ok from rod.invites i where i.token=$1", [h]))[0];
+    await limit(e); const h = await sha(String(b.i || "")), v = (await q("select i.p,i.name,i.admin,i.kind,i.used is not null re,i.used is null and i.exp>now() or i.kind='link' and i.used>now()-interval '1 hour' ok from rod.invites i where i.token=$1", [h]))[0];
     if (!v) await fail(e); const me = s ? { name: s.name, admin: s.admin, same: !!v && s.p === v.p } : null;
     if (a == "peek") return { ok: !!v?.ok, name: v?.ok ? v.name : "", kind: v?.kind || "", me };
     if (!v?.ok) throw new Err(410, "Эта ссылка уже использована или устарела. Попросите прислать новую.");
     if (s?.admin && !me!.same) throw new Err(409, "На этом устройстве открыт вход владельца древа. Ссылку для родных откройте на их устройстве.");
     return e.tx(async (q) => {
-      const u = (await q("update rod.invites set used=now() where token=$1 and used is null and exp>now() returning p,name,admin,kind", [h]))[0]; if (!u) throw new Err(410, "Эта ссылка уже использована. Попросите прислать новую.");
-      const t = rnd(); await q("insert into rod.sessions(token,name,admin,p,via,dev) values($1,$2,$3,$4,$5,$6)", [await sha(t), u.name, u.admin, u.p, u.kind, str(b.dev, 40)]);
+      // Ссылку из Telegram часто открывают дважды: внутри приложения и в браузере. В первый час вход переезжает, прежний при этом закрывается
+      const u = (await q("select p,name,admin,kind,sid,used from rod.invites where token=$1 and (used is null and exp>now() or kind='link' and used>now()-interval '1 hour') for update", [h]))[0]; if (!u) throw new Err(410, "Эта ссылка уже использована. Попросите прислать новую.");
+      if (u.sid) { await q("delete from rod.push where sid=$1", [u.sid]); await q("delete from rod.sessions where id=$1 and p=$2", [u.sid, u.p]) }
+      const t = rnd(), n = (await q("insert into rod.sessions(token,name,admin,p,via,dev) values($1,$2,$3,$4,$5,$6) returning id", [await sha(t), u.name, u.admin, u.p, u.kind, str(b.dev, 60)]))[0].id; await q("update rod.invites set used=coalesce(used,now()),sid=$2 where token=$1", [h, n]);
       if (s && !s.admin) await q("delete from rod.sessions where id=$1", [s.id]); return { t, name: u.name, admin: u.admin };
     });
   }
   if (!s) throw new Err(401, "Войдите ещё раз");
-  if (a == "logout") { await q("delete from rod.push where sid=$1", [s.id]); await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
+  if (a == "logout") { await q("delete from rod.invites where sid=$1", [s.id]); await q("delete from rod.push where sid=$1", [s.id]); await q("delete from rod.sessions where token=$1", [await sha(b.t)]); return {} }
   // Стереть личное: остаются имя и место в древе, прежние значения уходят и из истории правок, портреты удаляются из хранилища
   if (a == "forget") {
     const p = String(b.p || s.p || ""); if (!s.admin && !(p === s.p && s.via != "password")) throw new Err(403, "Стереть данные может сам человек по своей личной ссылке или владелец древа");
@@ -129,7 +131,7 @@ export async function run(e: Env, b: any): Promise<any> {
     });
     await sweep(e); return {};
   }
-  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: s, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: { ...s, icon: !!s.p && !!(await q("select 1 from rod.sessions where p=$1 and via='home' limit 1", [s.p])).length }, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
   if (a == "upload") {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
@@ -165,10 +167,11 @@ export async function run(e: Env, b: any): Promise<any> {
   if (a == "invite" || a == "home") {
     const p = a == "home" ? String(s.p) : String(b.p || s.p), self = p === s.p; if (!own || !self && !s.admin) throw new Err(403, "Приглашать родных может только владелец древа");
     const o = ID.test(p) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [p]))[0]; if (!o) throw new Err(400, "Сначала выберите себя в древе");
-    if (a == "invite" && !s.admin && (await q("select count(*)::int n from rod.sessions where p=$1 and via<>'home' and seen>now()-interval '400 days'", [p]))[0].n >= 3) throw new Err(409, "Уже три устройства. Отключите то, которым не пользуетесь.");
+    const mv = a == "invite" && self && !!b.mv; // вход переезжает из чужого приложения в браузер
+    if (a == "invite" && !mv && !s.admin && (await q("select count(*)::int n from rod.sessions where p=$1 and via<>'home' and seen>now()-interval '400 days'", [p]))[0].n >= 3) throw new Err(409, "Уже три устройства. Отключите то, которым не пользуетесь.");
     const i = rnd(20); return e.tx(async (q) => {
       await q("delete from rod.invites where p=$1 and used is null and (exp<now() or kind='link' and $2='invite')", [p, a]);
-      await q("insert into rod.invites(token,p,name,admin,kind,by,exp) values($1,$2,$3,$4,$5,$6,now()+$7::interval)", [await sha(i), p, [o.d.n, o.d.f].filter(Boolean).join(" ").slice(0, 40), s.admin && self, a == "home" ? "home" : "link", s.name, a == "home" ? "30 days" : "3 days"]); return { i };
+      await q("insert into rod.invites(token,p,name,admin,kind,by,exp,sid) values($1,$2,$3,$4,$5,$6,now()+$7::interval,$8)", [await sha(i), p, [o.d.n, o.d.f].filter(Boolean).join(" ").slice(0, 40), s.admin && self, a == "home" ? "home" : "link", s.name, a == "home" ? "30 days" : "3 days", mv ? s.id : null]); return { i };
     });
   }
   if (a == "devices") {
@@ -179,7 +182,7 @@ export async function run(e: Env, b: any): Promise<any> {
     if (!own) throw new Err(403, "Нет прав"); const k = Math.floor(Number(b.id) || 0), [w, v] = s.admin ? ["", [k]] : [" and p=$2", [k, s.p]]; if (k === s.id) throw new Err(400, "Для этого устройства нажмите «Выйти»");
     if (!b.inv) await q(`delete from rod.push where sid=$1${s.admin ? "" : " and p=$2"}`, v);
     const r = b.inv ? await q(`delete from rod.invites where id=$1${w} returning id`, v) : await q(`delete from rod.sessions where id=$1${w} returning p`, v); if (!r.length) throw new Err(404, "Уже отключено");
-    if (!b.inv && r[0].p) await q("delete from rod.invites where p=$1 and kind='home' and used is null", [r[0].p]); return {};
+    if (!b.inv && r[0].p) await q("delete from rod.invites where p=$1 and (kind='home' and used is null or sid=$2)", [r[0].p, k]); return {};
   }
   if (a == "lock") { if (!s.admin) throw new Err(403, "Нет прав"); await set(q, "lock", !!b.on); return {} }
   if (a == "iam") {
