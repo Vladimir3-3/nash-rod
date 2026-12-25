@@ -18,9 +18,9 @@ export function clean(kind: string, d: any) {
     const n = str(d.n, 60); if (!n) throw new Err(400, "Впишите имя");
     return { n, o: str(d.o, 60), f: str(d.f, 60), k: str(d.k, 120), c: col(d.c), th: num(d.th, -720, 720), r: num(d.r, 0, 6), y: num(d.y, -1, 14), ph: file(d.ph), yr: str(d.yr, 120), pl: str(d.pl, 160), lv: str(d.lv, 80), st: list(d.st, 40).map((x) => str(x, 6000)).filter(Boolean), aw: list(d.aw, 40).map((x) => [str(x?.[0], 40), str(x?.[1], 300)]), dc: list(d.dc, 30).map(file).filter(Boolean), src: str(d.src, 400), s: str(d.s, 60), pa: ids(d.pa, 2), mt: ids(d.mt, 8), kc: Math.round(num(d.kc || 0, 0, 30)) };
   }
-  if (kind == "photo") { const i = file(d.i); if (!i) throw new Err(400, "Нет фото"); return { i, t: str(d.t, 120), c: str(d.c, 600), w: !!d.w, o: /^[\d.]+% [\d.]+%$/.test(d.o || "") ? d.o : "", p: ids(d.p, 40) } }
+  if (kind == "photo") { const i = file(d.i); if (!i) throw new Err(400, "Нет фото"); return { i, t: str(d.t, 400), c: str(d.c, 900), w: !!d.w, o: /^[\d.]+% [\d.]+%$/.test(d.o || "") ? d.o : "", p: ids(d.p, 40) } }
   if (kind == "memo") { const t = str(d.t, 4000), p = ids([d.p], 1)[0]; if (!t || !p) throw new Err(400, "Напишите воспоминание"); return { p, t, by: str(d.by, 40) } }
-  if (kind == "event") { const y = str(d.y, 12), t = str(d.t, 600); if (!y || !t) throw new Err(400, "Впишите год и событие"); return { y, c: d.c ? col(d.c) : "", t } }
+  if (kind == "event") { const y = str(d.y, 12), t = str(d.t, 900), p = ids(d.p, 20), b = (d.b == "b" || d.b == "d") && p.length ? d.b : ""; if (!y || !t && !b) throw new Err(400, "Впишите год и событие"); return { y, c: d.c ? col(d.c) : "", t, p, ...(b ? { b } : {}) } }
   throw new Err(400, "Неизвестный тип");
 }
 const get = async (q: Q, k: string) => (await q("select v from rod.settings where k=$1", [k]))[0]?.v;
