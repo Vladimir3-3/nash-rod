@@ -16,7 +16,7 @@ function kinFlat(P,mates,deep,seed,opt){const n=P.length,U=[],key=new Map(),adj=
   const o={m,g:g[s]};m.forEach(i=>comp[i]=o);CH.push(o)}
  const offs=c=>{let x=0;c.o=[0];for(let i=1;i<c.m.length;i++){x+=gap(c.m[i-1],c.m[i],1);c.o.push(x)}c.w=x};CH.forEach(offs);
  // соседние пары и одиночки стоят чуть выше и чуть ниже: ряды плотнее, линии короче
- const ZG=.62,GP=.25,X=Array(n).fill(0),mid=u=>u.p[1]!=null?(X[u.p[0]]+X[u.p[1]])/2:X[u.p[0]],par=P.map(()=>null),kid=P.map(()=>[]);U.forEach(u=>{u.k.forEach(k=>par[k]=u);if(u.k.length)u.p.forEach(p=>kid[p].push(u))});
+ const ZG=.64,GP=.55,X=Array(n).fill(0),mid=u=>u.p[1]!=null?(X[u.p[0]]+X[u.p[1]])/2:X[u.p[0]],par=P.map(()=>null),kid=P.map(()=>[]);U.forEach(u=>{u.k.forEach(k=>par[k]=u);if(u.k.length)u.p.forEach(p=>kid[p].push(u))});
  // этаж: желаемые места с учётом порядка и минимальных промежутков
  const place=(L,want)=>{const B=[];let s=0;L.forEach((c,i)=>{if(i){const p=L[i-1],un=par[p.m[p.m.length-1]]&&par[p.m[p.m.length-1]]==par[c.m[0]];s+=p.w+Math.max(.8,gap(p.m[p.m.length-1],c.m[0],0)*ZG)+(un?0:GP)}c.s=s;const[v,w]=want(c);let b={v:v-s,w,c:[c]};while(B.length&&B[B.length-1].v>b.v){const q=B.pop();b={v:(q.v*q.w+b.v*b.w)/(q.w+b.w),w:q.w+b.w,c:[...q.c,...b.c]}}B.push(b)});B.forEach(b=>b.c.forEach(c=>c.m.forEach((i,k)=>X[i]=b.v+c.s+c.o[k])))};
  const up=c=>{let s=0,w=0;c.m.forEach((i,k)=>{const u=par[i];if(u){s+=mid(u)-c.o[k];w++}});return[s,w]},dn=c=>{let s=0,w=0;new Set(c.m.flatMap(i=>kid[i])).forEach(u=>{const a=u.k.reduce((q,k)=>q+X[k],0)/u.k.length,o=u.p.reduce((q,p)=>q+c.o[c.m.indexOf(p)],0)/u.p.length;s+=(a-o)*1.4;w+=1.4});return[s,w]};
