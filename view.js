@@ -34,3 +34,19 @@ function open(list,k,from){if(!D)build();if(on||!list.length)return;const els=[]
  const H=document.documentElement;back={y:scrollY,els,nos:H.classList.contains('nos')};LS=list;i=Math.max(0,Math.min(k,list.length-1));on=true;H.classList.add('nos');D.classList.remove('zo');D.showModal();render();
  history.scrollRestoration='manual';history.pushState({ph:1},'');pushed=true}
 return{open,close,get on(){return on}}})();
+
+// Снимок показываем только целиком загруженным: при слабой связи вместо обрезанной верхушки видна мягкая заглушка, оборванная загрузка повторяется сама
+{const Q='.dc img,.pt img,.alb img,.vi img',A=new Map(),url=(s,k)=>s.replace(/&r=\d+$/,'')+'&r='+k,again=(m,a)=>{a.k++;a.t=performance.now();m.src=url(m.src,a.k)},box=m=>m.closest('button,.vi')||m.parentElement,
+ see=m=>{if(A.has(m)||m.classList.contains('ok')||!m.getAttribute('src'))return;if(m.complete&&m.naturalWidth)return done(m);box(m).classList.add('ld');A.set(m,{k:0,t:0,e:0})},
+ done=m=>{A.delete(m);m.classList.add('ok');box(m).classList.remove('ld')};
+ new MutationObserver(L=>{for(const l of L)for(const n of l.addedNodes)if(n.nodeType==1){if(n.matches(Q))see(n);n.querySelectorAll(Q).forEach(see)}}).observe(document.documentElement,{childList:true,subtree:true});
+ addEventListener('load',e=>{const m=e.target;if(m.matches?.(Q))done(m)},true);
+ addEventListener('error',e=>{const a=A.get(e.target);if(a)a.e=performance.now()},true);
+ setInterval(()=>{if(document.hidden||!A.size)return;const now=performance.now();A.forEach((a,m)=>{if(!m.isConnected)return A.delete(m);if(m.complete&&m.naturalWidth&&!a.e)return done(m);const r=m.getBoundingClientRect();if(!a.e&&(m.loading=='lazy'&&(r.top>innerHeight*1.5||r.bottom<-innerHeight*.5))){a.t=0;return}if(!a.t)a.t=now;
+  if(a.e?now-a.e>Math.min(15e3,1500*2**a.k):now-a.t>Math.min(9e4,25e3*(a.k+1))){a.e=0;again(m,a)}})},700);
+ for(const t of['online','visibilitychange'])addEventListener(t,()=>{if(!document.hidden)A.forEach((a,m)=>{if(a.e){a.e=0;a.k=0;again(m,a)}})},true)}
+// Safari на айфоне иногда перерисовывает только место прежней надписи или картинки, и новая видна обрезанной.
+// После смены содержимого окна просим перерисовать его целиком: прозрачность меняется незаметно для глаза и сразу возвращается
+{const R=new Map(),go=b=>{if(!b.isConnected)return;b.style.opacity='.999';requestAnimationFrame(()=>requestAnimationFrame(()=>{b.style.opacity=''}))},ask=n=>{const b=(n.nodeType==1?n:n.parentElement)?.closest('dialog,#who');if(!b||b.id=='vw')return;clearTimeout(R.get(b));if(!R.has(b))requestAnimationFrame(()=>go(b));R.set(b,setTimeout(()=>{R.delete(b);go(b)},260))};
+ new MutationObserver(L=>{for(const l of L)ask(l.target)}).observe(document.documentElement,{childList:true,characterData:true,subtree:true});
+ addEventListener('load',e=>{if(e.target.tagName=='IMG')ask(e.target)},true)}
