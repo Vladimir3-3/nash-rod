@@ -41,20 +41,23 @@ const ix=new Map(PE.map((x,i)=>[x.id,i])),idx=a=>(a||[]).map(k=>ix.get(k)).filte
 const homes=t=>String(t||'').split(/\s*;\s*/).filter(Boolean).join(' / ');
 const mkNO=({id,d})=>({...d,id,bk:isPast(id,d)&&!!d.ph,h:C[d.c],n:esc(d.n),o:esc(d.o),f:esc(d.f),lv:isPast(id,d)?'':esc(homes(d.lv)),k:esc((t=>t&&t[0].toUpperCase()+t.slice(1))([d.yr,d.pl||(isPast(id,d)?'':homes(d.lv))].filter(Boolean).join(', '))),g:esc((PG.groups.find(g=>g[1]==d.c&&g[1]!='w')||[''])[0]),d0:String(d.n||''),yr:esc(d.yr),pl:esc(d.pl),src:esc(d.src),s:esc(d.s),st:d.st.map(esc),aw:d.aw.map(q=>q.map(esc)),pa:idx(d.pa),q:d.s=='Выведено из отчества'});
 const NO=PE.map(mkNO);
+// старшинство братьев и сестёр со слов родных и готовая расстановка хранятся в общих настройках
+(PG.sib||[]).forEach((g,k)=>g.forEach((id,q)=>{const n=NO[ix.get(id)];if(n)(n.so??=[]).push([k,q])}));
 const KN=NO.map((n,i)=>Math.max(n.kc||0,NO.filter(m=>m.pa.includes(i)).length));
 const PR=[];PE.forEach(({d},a)=>idx(d.mt).forEach(b=>{if(!PR.some(p=>p.includes(a)&&p.includes(b)))PR.push([a,b])}));
 // Два вида: общее небо, где все роды показаны целиком и наравне, и отдельное созвездие одного рода
 const mix=(a,b)=>'#'+[1,3,5].map(k=>Math.round((parseInt(a.slice(k,k+2),16)+parseInt(b.slice(k,k+2),16))/2).toString(16).padStart(2,'0')).join(''),ALL=NO.map((_,i)=>i),kids=i=>ALL.filter(k=>NO[k].pa.includes(i)),mate=i=>PR.filter(p=>p.includes(i)).map(p=>p[0]==i?p[1]:p[0]),sibs=i=>ALL.filter(k=>k!=i&&NO[k].pa.some(p=>NO[i].pa.includes(p)));
-const memo=(()=>{let h=0;const q='rod13:'+NO.map(n=>n.id+n.c+n.pa).join()+PR.join(';');for(const c of q)h=(h*31+c.charCodeAt(0))|0;h+=''+q.length;let M;try{M=JSON.parse(localStorage.getItem('rod-lay')||'null')}catch{}if(!M||M.h!=h)M={h};return(k,f)=>{if(!M[k]){M[k]=f();try{localStorage.setItem('rod-lay',JSON.stringify(M))}catch{}}return M[k]}})();
+const memo=(()=>{let h=0;const q='rod14:'+NO.map(n=>n.id+n.c+n.pa+n.yr).join()+PR.join(';')+JSON.stringify([PG.sib,PG.lay]);for(const c of q)h=(h*31+c.charCodeAt(0))|0;h+=''+q.length;let M;try{M=JSON.parse(localStorage.getItem('rod-lay')||'null')}catch{}if(!M||M.h!=h)M={h};return(k,f)=>{if(!M[k]){M[k]=f();try{localStorage.setItem('rod-lay',JSON.stringify(M))}catch{}}return M[k]}})();
 const sub=(ids,f)=>{const m=new Map(ids.map((i,k)=>[i,k]));return f(ids.map(i=>({...NO[i],pa:NO[i].pa.every(p=>m.has(p))?NO[i].pa.map(p=>m.get(p)):[]})),PR.filter(p=>p.every(q=>m.has(q))).map(p=>p.map(q=>m.get(q))))};
-const FU=memo('all',()=>{const L=sub(ALL,(p,m)=>kinFlat(p,m,12));return{x:L.x,gen:L.gen,uni:L.uni}}),UN=FU.uni,ukey=new Map(UN.map((u,i)=>[u.p.join(),i]));
-const VW={},SX=innerWidth>=860?1.3:1.06,YS=1.49,flatOf=(ids,k)=>{const L=memo('f'+k,()=>{const L=sub(ids,kinFlat);return{x:L.x,gen:L.gen}}),x0=(Math.min(...L.x)+Math.max(...L.x))/2;return new Map(ids.map((i,z)=>[i,[L.x[z]-x0,L.gen[z]]]))};
+const seed=ids=>PG.lay?ids.map(i=>PG.lay[NO[i].id]??null):null;
+const FU=memo('all',()=>{const L=sub(ALL,(p,m)=>kinFlat(p,m,12,seed(ALL)));return{x:L.x,gen:L.gen,lf:L.lf,uni:L.uni}}),UN=FU.uni,ukey=new Map(UN.map((u,i)=>[u.p.join(),i]));
+const VW={},SX=innerWidth>=860?1.3:1.06,YS=1.82,LF=.36,flatOf=(ids,k)=>{const L=memo('f'+k,()=>{const L=sub(ids,(p,m)=>kinFlat(p,m,0,seed(ids)));return{x:L.x,gen:L.gen,lf:L.lf}}),x0=(Math.min(...L.x)+Math.max(...L.x))/2;return new Map(ids.map((i,z)=>[i,[L.x[z]-x0,L.gen[z],L.lf[z]]]))};
 function vw(c){if(VW[c])return VW[c];let ids,P,R=0,BX=[0,0],RM=1,F=null,face=new Map(),w=0;
  if(c){const s=new Set(ALL.filter(i=>NO[i].c==c)),z=[...s];z.forEach(i=>mate(i).forEach(m=>s.add(m)));// род идёт дальше через всех потомков, чью бы фамилию они ни носили
   const bl=new Set(z);for(const a of bl)kids(a).forEach(k=>bl.add(k));bl.forEach(i=>{if(c=='w'&&!z.includes(i)&&!NO[i].pa.some(p=>z.includes(p)))return;s.add(i);mate(i).forEach(m=>s.add(m));NO[i].pa.forEach(p=>s.add(p))});ids=ALL.filter(i=>s.has(i));F=flatOf(ids,c);w=Math.max(...[...F.values()].map(q=>q[0]))*2*1.12;R=Math.max(6.5,w/2.3);
-  P=new Map(ids.map(i=>{const[x,g]=F.get(i),t=x*1.12/R,r=R+.3*Math.sin(i*2.4);return[i,[r*Math.sin(t),g*YS+.13*Math.sin(i*4.1),r*Math.cos(t)]]}))}
+  P=new Map(ids.map(i=>{const[x,g,l]=F.get(i),t=x*1.12/R,r=R+.3*Math.sin(i*2.4);return[i,[r*Math.sin(t),g*YS+l*LF+.1*Math.sin(i*4.1),r*Math.cos(t)]]}))}
  else{// общее небо: одно связное древо по кругу, каждый стоит под своими родителями
-  ids=ALL;const K=1.14,a=Math.min(...FU.x),T=(Math.max(...FU.x)-a)*K+3.2;R=Math.max(6.5,T/2/Math.PI);w=1e9;P=new Map(ids.map(i=>{const r=R+.3*Math.sin(i*2.4),t=(FU.x[i]-a)*K/R;return[i,[r*Math.sin(t),FU.gen[i]*YS+.13*Math.sin(i*4.1),r*Math.cos(t)]]}))}
+  ids=ALL;const K=1.14,a=Math.min(...FU.x),T=(Math.max(...FU.x)-a)*K+3.2;R=Math.max(6.5,T/2/Math.PI);w=1e9;P=new Map(ids.map(i=>{const r=R+.3*Math.sin(i*2.4),t=(FU.x[i]-a)*K/R;return[i,[r*Math.sin(t),FU.gen[i]*YS+FU.lf[i]*LF+.1*Math.sin(i*4.1),r*Math.cos(t)]]}))}
  const on=new Set(ids),uni=new Set(UN.map((u,i)=>i).filter(i=>UN[i].p.every(p=>on.has(p))));return VW[c]={ids,P,R,BX,RM,F,face,w,uni,top:Math.max(...[...P.values()].map(p=>p[1]))}}
 let VC=vw('');
 // у каждой семьи свой цвет линий: оттенок рода, соседние семьи различаются
@@ -72,8 +75,8 @@ const near=(t,c)=>{let d=(t-c)%360;if(d>180)d-=360;if(d<-180)d+=360;return c+d};
 const fit=(w,h,pw,ph)=>Math.max(h/(.768*ph/H),w/(.768*pw/H));
 let vil=false;const AM=()=>VC.R?Math.max(0,VC.w/2/VC.R/rad-(wide?26:15)):1e9,lim=a=>Math.min(AM(),Math.max(-AM(),a));
 function home(k,first){stage.classList.toggle('far',!!k);fam=k;vil=false;hot=false;va=vt=0;VC=vw(k?FA[k][1]:'');const V=VC;goal.t=k?5:8;goal.ox=0;[goal.x,goal.z]=V.BX;let a=0;
- if(k){const h=V.top;goal.y=h/2;base=fit(Math.min(V.w+2.2,wide?14:6.7),h+2.5,W*(wide?.72:1),H*(wide?.68:.6));base=Math.max(base,wide?10:8.6);goal.oy=wide?H*.05:H*.03;const u=[...V.F.values()].filter(q=>q[1]>=Math.max(...[...V.F.values()].map(z=>z[1]))-1);a=lim(u.reduce((s,q)=>s+q[0],0)/u.length*1.12/V.R/rad)}
- else{const n=new Map();V.face.forEach((f,i)=>n.set(f,(n.get(f)||0)+(NO[i].ph?1:.2)));{const m=V.ids.filter(i=>NO[i].c==FA[1][1]),q=[0,2].map(k=>m.reduce((s,i)=>s+V.P.get(i)[k],0)/(m.length||1)-V.BX[k/2]);a=Math.atan2(q[0],q[1])/rad}goal.y=V.top*.5-(wide?.15:.4);base=fit(wide?13:7.4,V.top+2.4,W*(wide?.8:1),H*(wide?.84:.7));goal.oy=wide?H*.02:H*.03}
+ if(k){const h=V.top;goal.y=h/2-.55;base=fit(Math.min(V.w+2.2,wide?14:6.7),h+2.5,W*(wide?.72:1),H*(wide?.68:.6));base=Math.max(base,wide?10:8.6);goal.oy=wide?H*.05:H*.03;const u=[...V.F.values()].filter(q=>q[1]>=Math.max(...[...V.F.values()].map(z=>z[1]))-1);a=lim(u.reduce((s,q)=>s+q[0],0)/u.length*1.12/V.R/rad)}
+ else{const n=new Map();V.face.forEach((f,i)=>n.set(f,(n.get(f)||0)+(NO[i].ph?1:.2)));{const m=V.ids.filter(i=>NO[i].c==FA[1][1]),q=[0,2].map(k=>m.reduce((s,i)=>s+V.P.get(i)[k],0)/(m.length||1)-V.BX[k/2]);a=Math.atan2(q[0],q[1])/rad}goal.y=V.top*.5-(wide?.95:1.15);base=fit(wide?13:7.4,V.top+2.4,W*(wide?.8:1),H*(wide?.84:.7));goal.oy=wide?H*.02:H*.03}
  cur.a=near(cur.a,a);goal.a=a;if(!k)last0=a;zoom=1;goal.d=V.R+base;place();document.querySelectorAll('#fam button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}
 let last0=0,moveT=0;function place(){moveT=performance.now();for(const n of ST){const p=VC.P.get(n.i);n.go=p?1:0;if(p){n.q=p;if(n.on<.04)n.p=p.slice()}}LN.forEach(l=>l.go=VC.uni.has(l.u)&&(l.k==null||VC.P.has(l.k))?1:0)}
 // линии: пара и изгибы к детям, каждая знает своих людей
@@ -81,9 +84,13 @@ const LN=[];UN.forEach((u,ui)=>{const[a,b]=u.p,v=+u.p.every(p=>NO[p].q);if(b!=nu
 let base=20;const kin=i=>[...new Set([i,...NO[i].pa,...mate(i),...kids(i),...sibs(i)])];
 // семья выбранного человека: родители сверху, братья и сёстры слева, пара рядом, дети снизу
 let SL=new Map();const FK=NO.map(()=>0),sv=$('fsv');
+// по старшинству, старшие слева: порядок как на общем небе, а у кого известен год рождения, по году
+const senior=a=>{const X=[...a].sort((x,y)=>FU.x[x]-FU.x[y]),y=k=>+(/\d{4}/.exec(NO[k].yr||'')||[])[0]||0,same=(p,q)=>NO[p].pa.length==NO[q].pa.length&&NO[p].pa.every(z=>NO[q].pa.includes(z)),G=[];
+ // родные стоят вместе в порядке общего неба, семьи с разными родителями идут по самому старшему году
+ X.forEach(k=>{const g=G.find(g=>same(g[0],k));g?g.push(k):G.push([k])});const v=g=>Math.min(...g.map(y).filter(Boolean),9999);return G.map((g,z)=>[v(g),z,g]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).flatMap(p=>p[2])};
 function family(i){SL=new Map();sv.innerHTML='';if(i==null)return;
- const WW=wide?W-440:W,HH=wide?H:Math.max(210,H-innerHeight*.56),P=NO[i].pa,M=mate(i),K=kids(i),par=u=>u.slice().sort((a,b)=>a-b).join(),own=par(P),sb=sibs(i).sort((a,b)=>(par(NO[a].pa)==own)-(par(NO[b].pa)==own)),oth=k=>NO[k].pa.find(p=>p!=i),rank=k=>{const o=oth(k);return o==null?1:o==M[0]?2:0};
- const L=[...sb,...M.slice(1),i,...M.slice(0,1)],KD=K.slice().sort((a,b)=>rank(a)-rank(b)),mx=Math.max(3,Math.floor((WW-16)/60)),split=a=>{const n=Math.ceil(a.length/mx)||0,q=Math.ceil(a.length/n);return Array.from({length:n},(_,z)=>a.slice(z*q,z*q+q))},mid=split(L),low=split(KD),rows=(P.length?1:0)+mid.length+low.length,RH=Math.min(wide?230:150,(HH-(wide?120:26))/rows),y0=HH/2-RH*(rows-1)/2-(wide?6:8);let ry=y0;
+ const WW=wide?W-440:W,HH=wide?H:Math.max(210,H-innerHeight*.56),P=NO[i].pa,K=senior(kids(i)),kf=m=>{const z=K.findIndex(k=>NO[k].pa.includes(m));return z<0?-1:z},M=mate(i).map((m,z)=>[m,z?kf(m):-9]).sort((p,q)=>p[1]-q[1]).map(p=>p[0]),par=u=>u.slice().sort((a,b)=>a-b).join(),own=par(P),sq=senior([i,...sibs(i)]),sb=sq.filter(k=>k!=i),oth=k=>NO[k].pa.find(p=>p!=i),rank=k=>{const o=oth(k);return o==null?1:o==M[0]?2:0};
+ const L=[...sq.slice(0,sq.indexOf(i)),...M.slice(1),i,...M.slice(0,1),...sq.slice(sq.indexOf(i)+1)],KD=K.slice().sort((a,b)=>rank(a)-rank(b)),mx=Math.max(3,Math.floor((WW-16)/60)),split=a=>{const n=Math.ceil(a.length/mx)||0,q=Math.ceil(a.length/n);return Array.from({length:n},(_,z)=>a.slice(z*q,z*q+q))},mid=split(L),low=split(KD),rows=(P.length?1:0)+mid.length+low.length,RH=Math.min(wide?230:150,(HH-(wide?120:26))/rows),y0=HH/2-RH*(rows-1)/2-(wide?6:8);let ry=y0;
  const step=n=>Math.min(wide?150:104,(WW-(wide?90:14))/Math.max(1,n)),put=(a,y,cx)=>{const d=step(a.length),w=d*(a.length-1),x0=Math.min(WW-w-d*.5,Math.max(d*.5,cx-w/2));a.forEach((k,z)=>SL.set(k,{x:x0+z*d,y,d}))};
  if(P.length)ry+=RH;const my=ry;mid.forEach(a=>{put(a,ry,WW/2);ry+=RH});
  if(P.length){const xs=[i,...sb.filter(k=>par(NO[k].pa)==own)].map(k=>SL.get(k)).filter(q=>q.y==my).map(q=>q.x),d=wide?170:112,c=Math.min(WW-d*.9,Math.max(d*.9,xs.length?(Math.min(...xs)+Math.max(...xs))/2:WW/2));P.forEach((k,z)=>SL.set(k,{x:c+(P.length>1?(z-.5)*d:0),y:y0,d}))}
