@@ -131,13 +131,20 @@ export async function run(e: Env, b: any): Promise<any> {
     });
     await sweep(e); return {};
   }
-  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: { ...s, icon: !!s.p && !!(await q("select 1 from rod.sessions where p=$1 and via='home' limit 1", [s.p])).length }, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: { ...s, icon: !!s.p && !!(await q("select 1 from rod.sessions where p=$1 and via='home' limit 1", [s.p])).length, lk: (await q("select distinct p from rod.sessions where p is not null and (via<>'password' or admin)")).map((x: any) => x.p) }, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
   if (a == "upload") {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
     const base = b.base ? file(b.base) : "u/" + rnd(10); if (!(b.cover ? /^v\/[0-9a-f]{20}$/ : /^u\/[0-9a-f]{20}$/).test(base)) throw new Err(400, "Неверное имя файла");
     await e.st.put(base + (b.thumb ? "-t" : "") + ".jpg", bin); return { base };
   }
+  // Людей убирает только владелец древа. Имя и даты того, кто вошёл по личной ссылке, меняет он сам или владелец
+  const LOCK: [string, string][] = [["n", "имя"], ["o", "отчество"], ["f", "фамилию"], ["yr", "даты"]];
+  const guard = async (q: any, id: string, was: any, now: any) => {
+    if (s.admin) return; if (!now) throw new Err(403, "Убрать человека из древа может только владелец. Напишите ему, если карточка лишняя.");
+    if (!was || s.p === id && s.via != "password") return; const ch = LOCK.filter(([k]) => String(was[k] || "") !== String(now[k] || "")); if (!ch.length) return;
+    if ((await q("select 1 from rod.sessions where p=$1 and (via<>'password' or admin) limit 1", [id])).length) throw new Err(403, `${[was.n, was.f].filter(Boolean).join(" ")} уже на сайте, поэтому ${ch.map((c) => c[1]).join(", ")} меняет только сам человек или владелец древа.`);
+  };
   if (a == "save") {
     const it = list(b.items, 12); if (!it.length) throw new Err(400, "Нечего сохранять"); const g = rnd(8), out: any[] = [];
     await e.tx(async (q) => {
@@ -151,10 +158,11 @@ export async function run(e: Env, b: any): Promise<any> {
           if (!x.was) throw new Err(409, "Страница открыта давно, данные уже другие. Обновите страницу и повторите.");
           if (!x.gone) { const was: any = clean(o.kind, x.was), now: any = clean(o.kind, x.d); x.d = { ...o.d }; for (const k in now) if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) x.d[k] = now[k] }
         }
+        if (o?.kind == "person" && x.gone) await guard(q, x.id, o.d, null);
         if (o && x.gone) {
           if (o.kind == "photo" && !s.admin && !(o.d.p || []).includes(s.p) && !(await q("select 1 from rod.log where item=$1 and before is null and who=$2 limit 1", [x.id, s.name])).length) throw new Err(403, "Удалить фото может тот, кто на нём отмечен или кто его добавил");
           await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.id]); await q("insert into rod.log(g,who,item,kind,before) values($1,$2,$3,$4,$5::text::jsonb)", [g, s.name, x.id, o.kind, JSON.stringify(o.d)]); out.push({ id: x.id, gone: true }); continue }
-        const kind = o ? o.kind : String(x.kind), c: any = clean(kind, x.d); if (kind == "memo") c.by = o ? o.d.by : s.name; const d = JSON.stringify(c);
+        const kind = o ? o.kind : String(x.kind), c: any = clean(kind, x.d); if (kind == "memo") c.by = o ? o.d.by : s.name; if (o && kind == "person") await guard(q, x.id, clean(kind, o.d), c); const d = JSON.stringify(c);
         out.push((o ? await q("update rod.items set d=$2::text::jsonb,rev=rev+1 where id=$1 returning id,kind,ord,d,rev", [x.id, d])
           : await q("insert into rod.items(id,kind,ord,d) values($1,$2,(select coalesce(max(ord),0)+1 from rod.items),$3::text::jsonb) returning id,kind,ord,d,rev", [x.id, kind, d]))[0]);
         await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)", [g, s.name, x.id, kind, o ? JSON.stringify(o.d) : null, d]);
@@ -257,6 +265,7 @@ export async function run(e: Env, b: any): Promise<any> {
       for (const x of r) if (x.kind == "photo" && !x.after && !s.admin && x.who !== s.name && !(x.before?.p || []).includes(s.p)) throw new Err(403, "Это фото убрал тот, кто на нём отмечен. Вернуть его может он сам или владелец древа");
       for (const x of r) {
         const o = (await q("select d,gone from rod.items where id=$1 for update", [x.item]))[0]; if (!o) continue;
+        if (x.kind == "person") { if (o.gone && !s.admin) throw new Err(403, "Вернуть убранного человека может только владелец древа"); await guard(q, x.item, clean("person", o.d), x.before ? clean("person", x.before) : null) }
         if (x.before) await q("update rod.items set d=$2::text::jsonb,gone=false,rev=rev+1 where id=$1", [x.item, JSON.stringify(x.before)]); else await q("update rod.items set gone=true,rev=rev+1 where id=$1", [x.item]);
         await q("insert into rod.log(g,who,item,kind,before,after) values($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb)", [g, s.name, x.item, x.kind, o.gone ? null : JSON.stringify(o.d), x.before ? JSON.stringify(x.before) : null]);
       }
