@@ -85,6 +85,21 @@ async function sweep(e: Env) {
   const L: string[] = await get(e.q, "trash") || []; if (!L.length) return; await e.q("delete from rod.settings where k='trash'");
   for (const f of L) if (/^u\/[0-9a-f]{20}$/.test(f) && !(await e.q("select 1 from rod.items where not gone and (d->>'ph'=$1 or d->>'i'=$1) limit 1", [f])).length) { await e.st.del(f + ".jpg"); await e.st.del(f + "-t.jpg") }
 }
+// Дни рождения. Раз в день, при первом заходе кого-то из родных, в чат ложится сообщение: живых поздравляем, ушедших вспоминаем
+const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+async function feast(e: Env) {
+  const d = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), q = e.q; if (await get(q, "feast") === d) return;
+  const past = ((await get(q, "page")) || {}).past || [], want = `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`; let n = 0;
+  for (const x of await q("select id,d from rod.items where kind='person' and not gone")) {
+    const yr = String(x.d.yr || ""), b = /(\d{1,2})\s+([а-я]+)/.exec(yr.split(/\s[–—-]\s/)[0]); if (!b || `${+b[1]} ${b[2]}` !== want) continue;
+    const gone = past.includes(x.id) || /\d\s*[–—-]\s*(около\s*)?\d/.test(yr), nm = [x.d.n, x.d.o, x.d.f].filter(Boolean).join(" ");
+    const t = gone ? `Сегодня день памяти: ${nm}${/\d\s*[–—-]/.test(yr) ? ", " + yr : ""}. Вспомним вместе.` : `Сегодня день рождения: ${nm}. Поздравим!`;
+    n += (await q("insert into rod.chat(k,who,p,t) values($1,'Наш род','',$2) on conflict(k) do nothing returning id", [`day-${d}-${x.id}`, t])).length;
+  }
+  await set(q, "feast", d); if (n) await ring(e, "", null);
+}
+// кто сейчас на сайте: заходил меньше полутора минут назад и не попросил себя не показывать
+const here = async (q: Q) => (await q("select distinct p from rod.sessions where p is not null and (via<>'password' or admin) and seen>now()-interval '90 seconds' and not coalesce((select v from rod.settings where k='quiet'),'[]'::jsonb) ? p")).map((x) => x.p);
 const bg = (e: Env, p: Promise<unknown>) => { const w = p.catch((x) => console.error(x)); e.bg ? e.bg(w) : 0 };
 export async function run(e: Env, b: any): Promise<any> {
   const { q } = e, a = b?.a;
@@ -131,7 +146,7 @@ export async function run(e: Env, b: any): Promise<any> {
     });
     await sweep(e); return {};
   }
-  if (a == "load") { bg(e, sweep(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: { ...s, icon: !!s.p && !!(await q("select 1 from rod.sessions where p=$1 and via='home' limit 1", [s.p])).length, lk: (await q("select distinct p from rod.sessions where p is not null and (via<>'password' or admin)")).map((x: any) => x.p) }, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
+  if (a == "load") { bg(e, sweep(e)); bg(e, feast(e)); const items = await q("select id,kind,ord,d,rev from rod.items where not gone order by ord,id"), page = await get(q, "page") || {}; return { me: { ...s, icon: !!s.p && !!(await q("select 1 from rod.sessions where p=$1 and via='home' limit 1", [s.p])).length, quiet: ((await get(q, "quiet")) || []).includes(s.p), lk: (await q("select distinct p from rod.sessions where p is not null and (via<>'password' or admin)")).map((x: any) => x.p) }, rv: await last(q), items, page, urls: await urls(e, files(items, page)) } }
   if (a == "upload") {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
@@ -193,6 +208,11 @@ export async function run(e: Env, b: any): Promise<any> {
     if (!b.inv && r[0].p) await q("delete from rod.invites where p=$1 and (kind='home' and used is null or sid=$2)", [r[0].p, k]); return {};
   }
   if (a == "lock") { if (!s.admin) throw new Err(403, "Нет прав"); await set(q, "lock", !!b.on); return {} }
+  // «Не показывать, что я на сайте»: выбор человека действует на всех его устройствах
+  if (a == "quiet") {
+    if (!s.p || !own) throw new Err(403, "Это можно выбрать, войдя по личной ссылке");
+    return e.tx(async (t) => { await t("select pg_advisory_xact_lock(720302)"); const L = ((await get(t, "quiet")) || []).filter((x: string) => x !== s.p); if (b.on) L.push(s.p); await set(t, "quiet", L); return { quiet: !!b.on } });
+  }
   if (a == "iam") {
     if (s.via != "password") throw new Err(403, "Вы вошли по личной ссылке, имя менять не нужно");
     const o = ID.test(String(b.p)) && (await q("select d from rod.items where id=$1 and kind='person' and not gone", [b.p]))[0]; if (!o) throw new Err(400, "Этого человека уже нет в древе. Обновите страницу.");
@@ -204,7 +224,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
     const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
     if (v) await q("update rod.push set sent=null where sid=$1 and sent is not null", [s.id]);
-    return { v: top, rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    return { v: top, on: await here(q), rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
   }
   if (a == "say") {
     const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");

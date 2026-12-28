@@ -29,4 +29,4 @@ function where(id,a,b){const T=[],w=(s,e='')=>new RegExp(`(?:^|[^а-яёa-z])${s
  if(!T.length)return[];const N=near(id),sf=a.f?w(stem(a.f),W+'{0,4}'):null,sn=a.n?w(stem(a.n),W+'{0,4}'):null,R=[];
  const see=(x,t)=>{const own=x.id==id||x.d.p==id||Array.isArray(x.d.p)&&x.d.p.includes(id),kin=x.kind=='person'?N.has(x.id):own;for(const s of (String(t||'').match(/[^.!?…]+[.!?…]*/g)||[]).map(q=>q.trim()))for(const[r,k]of T){if(!r.test(s))continue;if(!(own||kin&&(k=='n'||k=='o'||k=='f'||sn?.test(s))||sf&&sn&&sf.test(s)&&sn.test(s)))continue;R.push({id:x.id,kind:x.kind,s});return}};
  RAW.forEach(x=>{if(x.kind=='person')(x.id==id?b:x.d).st.forEach(t=>see(x,t));else if(x.kind=='photo'){see(x,x.d.t);see(x,x.d.c)}else if(x.kind=='event'&&!x.d.b)see(x,x.d.t)});return R}
-return{text,link,event,night,where,life}})();
+return{one,text,link,event,night,where,life}})();
