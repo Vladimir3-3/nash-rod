@@ -10,8 +10,9 @@ window.makeScene=function(cv,D){
   fragmentShader:`uniform vec2 res;uniform float az,hz,ppd,wn;uniform sampler2D p,a,b,c;
   vec4 L(sampler2D s,float x,float y,float h,float base,float par,float w){vec2 u=vec2((x/ppd+az*par)/w,(y-base)/(h*ppd/11.));vec4 q=texture2D(s,vec2(u.x,clamp(u.y,0.,1.)));return u.y>1.?vec4(0.):u.y<0.?vec4(q.rgb,1.):q;}
   void main(){float x=gl_FragCoord.x-res.x*.5,y=gl_FragCoord.y-hz,al=y/ppd,q=res.x/res.y;vec3 col=texture2D(p,vec2((az+x/ppd)/360.,clamp(al/85.,0.,1.))).rgb;col=mix(col,vec3(.018,.022,.056),smoothstep(62.,85.,al));
-  float k=ppd/11.;vec4 l=L(a,x,y,46.,-22.*k,1.,120.);l.rgb+=wn*vec3(.17,.2,.28);col=mix(col,l.rgb,l.a);l=L(b,x,y,74.,-58.*k,1.25,120.);l.rgb+=wn*vec3(.085,.105,.155);col=mix(col,l.rgb,l.a);l=L(c,x,y,150.,-132.*k,1.7,120.);l.rgb+=wn*vec3(.025,.035,.06);col=mix(col,l.rgb,l.a);
-  float v=length((gl_FragCoord.xy/res-.5)*vec2(min(q,1.2),1.));col*=1.-.28*smoothstep(.35,.95,v);gl_FragColor=vec4(col,1.);
+  float sx=x/ppd,gl=exp(-(sx*sx/1500.+max(al,0.)*max(al,0.)/330.)),sun=.86+.14*cos((az+sx-180.)*.01745);vec3 dw=vec3(1.,.72,.42)*.78*exp(-max(al,0.)/8.)+vec3(.95,.5,.42)*.4*exp(-max(al-3.,0.)/15.)+vec3(.3,.26,.56)*.4*exp(-max(al-8.,0.)/28.)+vec3(1.,.7,.4)*.42*gl;dw*=sun;col=1.-(1.-col)*(1.-clamp(dw,0.,.94));vec3 mist=vec3(1.,.7,.5)*sun;
+  float k=ppd/11.;vec4 l=L(a,x,y,46.,-22.*k,1.,120.);l.rgb+=wn*vec3(.17,.2,.28);l.rgb=mix(l.rgb,mist,.7);col=mix(col,l.rgb,l.a);l=L(b,x,y,74.,-58.*k,1.25,120.);l.rgb+=wn*vec3(.085,.105,.155);l.rgb=mix(l.rgb,mist*vec3(.78,.68,.78),.66);col=mix(col,l.rgb,l.a);l=L(c,x,y,150.,-132.*k,1.7,120.);l.rgb+=wn*vec3(.025,.035,.06);l.rgb=mix(l.rgb,mist*vec3(.5,.42,.58),.72);col=mix(col,l.rgb,l.a);
+  float v=length((gl_FragCoord.xy/res-.5)*vec2(min(q,1.2),1.));col*=1.-.28*smoothstep(.35,.95,v)*step(.45,gl_FragCoord.y/res.y);gl_FragColor=vec4(col,1.);
   }`})),{frustumCulled:false}));
  {const n=D.stars.length,p=new Float32Array(n*3),s=new Float32Array(n);D.stars.forEach((q,i)=>{p.set(q,i*3);s[i]=(i*7.13)%1});const g=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(p,3));g.setAttribute('s',new Float32BufferAttribute(s,1));
  bg.add(Object.assign(new Points(g,new ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,blending:AdditiveBlending,uniforms:U,
