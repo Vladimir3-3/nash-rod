@@ -1,0 +1,79 @@
+import numpy as np
+from scipy.signal import butter,sosfilt,fftconvolve
+from scipy.io import wavfile
+R=48000;B=.6;L=45.6;N=int(R*(L+.2));rng=np.random.default_rng(5);mix=np.zeros((N,2));wet=np.zeros((N,2))
+f=lambda m:440*2**((m-69)/12)
+def lp(x,c,o=2):return sosfilt(butter(o,c,'low',fs=R,output='sos'),x)
+def hp(x,c,o=2):return sosfilt(butter(o,c,'high',fs=R,output='sos'),x)
+def add(x,t,g=1,p=0,w=.3):
+    i=int(t*R);x=x[:max(0,N-i)];s=np.stack([x*np.cos((p+1)*np.pi/4),x*np.sin((p+1)*np.pi/4)],1)*g*1.3;mix[i:i+len(x)]+=s;wet[i:i+len(x)]+=s*w
+def piano(m,v=1,d=2.6):
+    t=np.arange(int(d*R))/R;y=0
+    for k,a in enumerate([1,.42,.2,.1,.05]):y=y+a*np.sin(2*np.pi*f(m)*(k+1)*np.sqrt(1+.0004*(k+1)**2)*t)*np.exp(-t*(1.5+k*1.3+(m-60)*.02))
+    y+=.05*lp(rng.normal(0,1,len(t)),1800)*np.exp(-t*60);return lp(y*np.minimum(1,t/.004),2600+1800*v)*v
+def bell(m,d=2.4):
+    t=np.arange(int(d*R))/R;return(np.sin(2*np.pi*f(m)*t+1.6*np.exp(-t*5)*np.sin(2*np.pi*f(m)*3.01*t))*np.exp(-t*2.6)+.3*np.sin(2*np.pi*f(m)*2*t)*np.exp(-t*4))*np.minimum(1,t/.002)
+def pad(ms,d,c=900):
+    t=np.arange(int((d+.9)*R))/R;y=0
+    for m in ms:
+        for de in(-.07,.0,.06):y=y+((t*f(m+de)+rng.random())%1*2-1)
+    e=np.minimum(1,t/.55)*np.clip((d+.9-t)/.9,0,1);return lp(y/len(ms)/3,c)*e
+def kick():
+    t=np.arange(int(.34*R))/R;return np.sin(2*np.pi*(46*t+20*(1-np.exp(-t*32))/ 5))*np.exp(-t*11)*np.minimum(1,t/.001)
+def clap():
+    t=np.arange(int(.22*R))/R;return hp(lp(rng.normal(0,1,len(t)),7000),1100)*np.exp(-t*24)
+def shk():
+    t=np.arange(int(.07*R))/R;return hp(rng.normal(0,1,len(t)),6500)*np.exp(-t*60)
+CH=[([50,57,62,66,69,76],38),([47,54,59,62,66,73],35),([43,55,59,62,66,69],31),([45,52,57,62,64,71],33)]
+duck=np.ones(N)
+for b in range(19):
+    c,bs=CH[b%4] if b<17 else CH[[2,0][b-17]];t=b*4*B;mid=6<=b<16;s9=39.6
+    add(pad([m+12 for m in c[1:5]],4*B,700 if b<2 else 1500 if mid else 1050),t,.15,0,.6)
+    ar=[0,2,3,4,5,4,3,2]
+    for k,q in enumerate(ar):
+        tt=t+k*B/2
+        if tt>42.1 or(b<2 and k%2):continue
+        add(piano(c[q]+12,.55+.25*(k%4==0)+.1*rng.random()),tt+rng.random()*.006,.2,(-.4,.4)[k%2]*.7,.5)
+    if b>=2 and t<s9:
+        for k in(0,1.5,2.5):
+            if t+k*B<s9:
+                n=np.arange(int(.62*R))/R;add(lp(np.sin(2*np.pi*f(bs)*n)+.35*np.sin(4*np.pi*f(bs)*n),420)*np.exp(-n*2.6)*np.minimum(1,n/.006),t+k*B,.3,0,0)
+        for k in range(8):add(shk(),t+k*B/2,.035+.03*(k%2),.3,.1)
+    if mid:
+        for k in range(4):
+            tt=t+k*B
+            if tt<s9:
+                add(kick(),tt,.52,0,0);i=int(tt*R);n=np.arange(int(.3*R))/R;duck[i:i+len(n)]=np.minimum(duck[i:i+len(n)],1-.42*np.exp(-n*11))
+                if k%2:add(clap(),tt,.09,0,.5)
+ME=[(6,[(0,78),(1.5,76),(2,74),(3,69)]),(7,[(0,74),(1.5,73),(2,71),(3,66)]),(8,[(0,71),(1,74),(2,78),(3,81)]),(9,[(0,76),(2,73),(3,76)]),(12,[(0,81),(1.5,78),(2,76),(3,74)]),(13,[(0,78),(2,74)]),(14,[(0,74),(1,78),(2,83),(3,81)]),(15,[(0,76),(2,81)])]
+for b,s in ME:
+    for k,m in s:add(bell(m),(b*4+k)*B,.085,.2,.7)
+n=np.arange(int(2.4*R))/R;rs=rng.normal(0,1,len(n));o=np.zeros_like(rs)
+for z in range(24):# подъём перед сменой образов
+    a,b=z*len(n)//24,(z+1)*len(n)//24;o[a:b]=lp(hp(rs,200),500+z*z*14)[a:b]
+add(o*(n/2.4)**2.2,12.0,.13,0,.5)
+def boom():
+    t=np.arange(int(1.8*R))/R;return np.sin(2*np.pi*(34*t+3.2*(1-np.exp(-t*9))))*np.exp(-t*2.4)+.25*lp(rng.normal(0,1,len(t)),900)*np.exp(-t*7)
+add(boom(),14.4,.55,0,.4);add(boom(),39.6,.42,0,.5);add(boom(),0.02,.2,0,.5)
+def whoosh():
+    t=np.arange(int(.5*R))/R;return lp(hp(rng.normal(0,1,len(t)),500),4200)*np.sin(np.pi*t/.5)**2
+fr=lambda k:k/30
+for k in(144,252,648,756,900,1044):add(whoosh(),fr(k)-.25,.055,0,.3)
+for z in range(1,6):add(bell([86,81,83,88,90][z-1],1.4),14.4+z*1.2,.07,(-.5,.5)[z%2],.8)
+def tick(h=1):
+    t=np.arange(int(.05*R))/R;return np.sin(2*np.pi*1900*h*t)*np.exp(-t*110)
+S2,S3,S8,S5,S6,S7=144,252,648,756,900,1044
+for k in(S3+16,S8+62,S8+76,S8+90,S5+64,S7+84):add(tick(),fr(k),.13,0,.2)
+for k in range(8,60,3):add(tick(1.3)*rng.uniform(.5,1),fr(S5+k),.035,.1,.05)
+def pop(a,b):
+    t=np.arange(int(.13*R))/R;return np.sin(2*np.pi*(a*t+(b-a)*t*t/.26))*np.exp(-t*24)*np.minimum(1,t/.003)
+add(pop(420,900),fr(S5+68),.16,.3,.3);add(pop(700,460),fr(S5+95),.16,-.3,.3)
+def knock():
+    t=np.arange(int(.09*R))/R;return(np.sin(2*np.pi*310*t)+.5*lp(rng.normal(0,1,len(t)),2500))*np.exp(-t*70)
+for k in(S6+57,S6+91):add(knock(),fr(k),.3,0,.25)
+for k,m in enumerate([62,69,74,78,81,86]):add(bell(m,4.5),42.0+k*.075,.075,(-.5,.5)[k%2]*.6,.9)
+add(piano(50,1,4),42.0,.35,0,.5);add(piano(38,.9,4),42.0,.3,0,.4)
+t=np.arange(int(2.6*R))/R;ir=np.stack([lp(rng.normal(0,1,len(t)),5200)*np.exp(-t*2.5) for _ in(0,1)],1)*np.minimum(1,t/.012)[:,None];ir/=np.sqrt((ir**2).sum(0))
+rv=np.stack([fftconvolve(wet[:,k],ir[:,k])[:N] for k in(0,1)],1);out=(mix+rv*.55)*duck[:,None]
+out=np.stack([hp(out[:,k],28) for k in(0,1)],1);e=np.ones(N);tt=np.arange(N)/R;e*=np.clip((L-tt)/2.2,0,1)**1.3;out*=e[:,None];out/=np.percentile(np.abs(out),99.9);out=np.tanh(out*1.15)*.82
+wavfile.write('film/m.wav',R,(out[:int(R*L)]*32767).astype(np.int16));print(np.abs(out).max(),[round(float(np.sqrt((out[int(a*R):int((a+2)*R)]**2).mean())),3) for a in range(0,44,4)])
