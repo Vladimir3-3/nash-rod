@@ -164,7 +164,7 @@ let last=0,shown=0,ema=16,slow=0,ql=1,was=0,vg=1,fs=0;const o={};
 // соседи раздвигаются на экране, передние важнее задних; линии тянутся за людьми
 function spread(dt){const A=ST.filter(n=>n.w>.12),pull=Math.exp(-dt*1.6);for(const n of ST){n.tx*=n.w>.12?pull:Math.exp(-dt*8);n.ty*=n.w>.12?pull:Math.exp(-dt*8)}
  for(let z=0;z<7;z++)for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j],w=Math.min(a.w,b.w),m=.25+.75*w,X=(a.rx+b.rx)*m,Y=(a.ry+b.ry)*m;let dx=(b.px+b.tx-a.px-a.tx)/X,dy=(b.py+b.ty-a.py-a.ty)/Y;const d=Math.hypot(dx,dy)||.001;if(d>=1)continue;if(d<.02){dx=.02;dy=.01}const f=(1-d)*.32*Math.min(1,w*1.6)/Math.max(d,.05),ma=b.w/(a.w+b.w);a.tx-=dx*X*f*ma;a.ty-=dy*Y*f*ma;b.tx+=dx*X*f*(1-ma);b.ty+=dy*Y*f*(1-ma)}
- const mx=1?(wide?26:18):wide?70:46,k=1-Math.exp(-dt*13);for(const n of ST){const d=Math.hypot(n.tx,n.ty);if(d>mx){n.tx*=mx/d;n.ty*=mx/d}n.ox+=(n.tx-n.ox)*k;n.oy+=(n.ty-n.oy)*k}}
+ const mx=1?(wide?26:18):wide?70:46,k=1-Math.exp(-dt*13);for(const n of ST){const d=Math.hypot(n.tx,n.ty),mz=NO[n.i].fx?mx+34:mx;if(d>mz){n.tx*=mz/d;n.ty*=mz/d}n.ox+=(n.tx-n.ox)*k;n.oy+=(n.ty-n.oy)*k}}
 const ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
 function tick(t){requestAnimationFrame(tick);if(!live||document.hidden){last=t;return}const raw=t-last,dt=Math.min(.05,raw/1000||.016);
  let mv=!!drag||spin||va||vt||ND.dirty;for(const p in cur)if(Math.abs(goal[p]-cur[p])>(p=='ox'||p=='oy'?.3:.004))mv=true;if(t-moveT<1600||Math.abs(vg-(vil?0:1))>.01)mv=true;if(mv)was=t;const act=t-was<700;if(!act&&t-shown<31)return;last=t;shown=t;
@@ -172,9 +172,9 @@ function tick(t){requestAnimationFrame(tick);if(!live||document.hidden){last=t;r
  if(spin&&!drag)goal.a+=dt*3.4;vg+=((vil?0:1)-vg)*(1-Math.exp(-dt*6));fs+=((sel!=null?1:0)-fs)*(1-Math.exp(-dt*9));if(!drag&&(va||vt)){goal.a=lim(goal.a+va*dt);goal.t=clamp(goal.t+vt*dt,T0,TM());va*=Math.exp(-dt*2.5);vt*=Math.exp(-dt*5);if(Math.abs(va)+Math.abs(vt)<1.2)va=vt=0}
  const k=calm?1:1-Math.exp(-dt*(hot?34:5));for(const p in cur)cur[p]+=(goal[p]-cur[p])*k;S3.cam(cur);
  const Dk=wide?1.1:1,V=VC,km=calm?1:1-Math.exp(-dt*5.5);
- for(const n of ST){const i=n.i;for(let z=0;z<3;z++)n.p[z]+=(n.q[z]-n.p[z])*km;n.on+=(n.go-n.on)*(1-Math.exp(-dt*8));S3.at(n.p,o);n.px=o.x;n.py=o.y;n.pz=o.z;let f=V.R?ss(cur.d-V.R*.12,cur.d-V.R*.7,o.z):ss(cur.d+V.RM*.3,cur.d-V.RM*.2,o.z);const fa=V.face.get(i);if(fa!=null)f*=ss(.1,.62,Math.cos(cur.a*rad-fa));const X=NO[i].fx;if(X)f=Math.max(f,X=='m'?.7:.88);n.f=f;n.li=n.on;
+ for(const n of ST){const i=n.i;for(let z=0;z<3;z++)n.p[z]+=(n.q[z]-n.p[z])*km;n.on+=(n.go-n.on)*(1-Math.exp(-dt*8));S3.at(n.p,o);n.px=o.x;n.py=o.y;n.pz=o.z;let f=V.R?ss(cur.d-V.R*.12,cur.d-V.R*.7,o.z):ss(cur.d+V.RM*.3,cur.d-V.RM*.2,o.z);const fa=V.face.get(i);if(fa!=null)f*=ss(.1,.62,Math.cos(cur.a*rad-fa));const X=NO[i].fx;if(X)f=Math.max(f,X=='m'?.7:.8);n.f=f;n.li=n.on;
   n.bs=Math.min(1.2,Dk*(H/780)*Math.pow(12.8/Math.max(o.z,1),.95)*(i==0?1.06:1)*(1+Math.min(KN[i],8)*.012)*(.5+.5*f));
-  if(X&&X!='m')n.bs=Math.max(n.bs,wide?.74:.66);n.nz=ss(1,2.8,o.z)*vg;n.ls0=clamp(n.bs*1.12,.7,1.08);n.w=(.05+.95*f)*n.on*n.nz*(o.x<-60||o.x>W+60||o.y<-60||o.y>H+60?0:1);n.rx=Math.max(37*n.bs,ND.lw(i)*n.ls0*.5*f);n.ry=48*n.bs}
+  if(X&&X!='m')n.bs=Math.max(n.bs,wide?.66:.56);n.nz=ss(1,2.8,o.z)*vg;n.ls0=clamp(n.bs*1.12,.7,1.08);n.w=(.05+.95*f)*n.on*n.nz*(o.x<-60||o.x>W+60||o.y<-60||o.y>H+60?0:1);n.rx=Math.max(37*n.bs,ND.lw(i)*n.ls0*.5*f);n.ry=48*n.bs}
  if(sel==null)spread(dt);else{const e=Math.exp(-dt*5);for(const n of ST){n.tx*=e;n.ty*=e;n.ox*=e;n.oy*=e}}
  // названия родов
  // фамилия держится над теми из рода, кто сейчас перед глазами; занятое место уступает и поднимается до свободного
@@ -190,7 +190,7 @@ function tick(t){requestAnimationFrame(tick);if(!live||document.hidden){last=t;r
   if(k){n.x+=(t.x-n.x)*k;n.y+=(t.y-n.y)*k;n.s+=(t.s-n.s)*k;n.ls+=(t.f/14.5-n.ls)*k;n.a+=(1-n.a)*k;n.dk*=1-k;n.z=k>.3?.5+i*.001:n.z}n.lt=(ph?43:25)*n.s+8*n.ls;if(k||(n.nz>0&&n.a>.02&&n.x>-90&&n.x<W+90&&n.y>-90&&n.y<H+90))QN.push(n);else n.la=0});
  QN.sort((a,b)=>a.z-b.z);const R=[],kl=1-Math.exp(-dt*11);if(sel==null)CN.forEach(n=>{if(n.v>.3)R.push([n.x-62,n.y-20,n.x+62,n.y+22])});
  for(const n of QN){const w=ND.lw(n.i)*n.ls*.5,h=8*n.ls,y=n.y+n.lt,L=[n.x-w,y-h,n.x+w,y+h],ok=n.w1>.5&&sel!=null||n.vis>.4&&!R.some(p=>L[0]<p[2]&&L[2]>p[0]&&L[1]<p[3]&&L[3]>p[1]);n.la+=((ok?Math.min(1,n.a):0)-n.la)*kl;if(ok)R.push(L);if(n.vis>.25){const m=(NO[n.i].ph?30:11)*n.s;R.push([n.x-m,n.y-m,n.x+m,n.y+m])}}
- QN.reverse();S3.frame(cur,t/1000,dt,vg);ND.draw(QN,rings,hv,sel,g=>lines(g,t/1000,dt))}
+ QN.reverse();S3.frame(cur,t/1000,dt,vg);ND.draw(QN,rings,hv,sel,g=>lines(g,t/1000,dt),sel==null?CN.filter(n=>n.v>.2).map(n=>[n.x-62,n.y-22,n.x+62,n.y+24]):0)}
 const mq=[],rings=()=>mq,pr=[{},{},{},{}],w3=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
 function lines(g,T,dt){mq.length=0;const A=vg*(1-fs);g.lineCap='round';const k8=1-Math.exp(-dt*7);
  for(let z=0;z<LN.length;z++){const l=LN[z];l.on+=(l.go-l.on)*k8;if(l.on<.02||A<.02)continue;const a=ST[l.a],b=l.b!=null?ST[l.b]:null,c=l.k!=null?ST[l.k]:null,pf=b?Math.min(a.f,b.f):a.f,al=l.on*A*(.05+.95*Math.min(1,(c?Math.min(pf,c.f):pf)*1.1));
