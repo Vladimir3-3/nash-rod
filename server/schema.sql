@@ -36,3 +36,9 @@ revoke all on rod.posts from public;
 create table rod.push(ep text primary key, sid bigint not null, p text not null, sent timestamptz);
 alter table rod.push enable row level security;
 revoke all on rod.push from public;
+-- партии в шахматы и шашки: mv = ходы по порядку, st = wait ждёт согласия, on идёт, end закончена
+create table rod.games(id bigint generated always as identity primary key, k text unique not null, at timestamptz not null default now(), upd timestamptz not null default now(), kind text not null check (kind in ('c','d')), w text not null, b text not null, by text not null, st text not null default 'wait' check (st in ('wait','on','end')), mv text[] not null default '{}', res text not null default '', why text not null default '', dr text not null default '');
+create index on rod.games(w);
+create index on rod.games(b);
+alter table rod.games enable row level security;
+revoke all on rod.games from public;

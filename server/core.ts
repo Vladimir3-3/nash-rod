@@ -1,4 +1,6 @@
 // Логика сайта. q(sql, params) выполняет запрос, tx(f) - транзакцию, st - хранилище файлов.
+import "../rules.js";
+const Rules = (globalThis as any).Rules;
 type Q = (s: string, p?: unknown[]) => Promise<any[]>;
 export type Env = { q: Q; tx: <T>(f: (q: Q) => Promise<T>) => Promise<T>; st: { put(p: string, b: Uint8Array): Promise<void>; sign(p: string[], sec: number): Promise<Record<string, string>>; up(p: string): Promise<string>; del(p: string): Promise<void>; used(): Promise<number> }; ip: string; bg?(p: Promise<unknown>): void };
 export class Err extends Error { constructor(public code: number, m: string) { super(m) } }
@@ -224,7 +226,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
     const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
     if (v) await q("update rod.push set sent=null where sid=$1 and sent is not null", [s.id]);
-    return { v: top, on: await here(q), rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    return { v: top, on: await here(q), gm: s.p ? await q("select id::int id,kind,w,b,by,st,cardinality(mv)::int n from rod.games where st<>'end' and (w=$1 or b=$1) order by upd desc limit 40", [s.p]) : [], rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
   }
   if (a == "say") {
     const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");
@@ -234,6 +236,54 @@ export async function run(e: Env, b: any): Promise<any> {
       if ((await q("select count(*)::int n from rod.chat where p=$1 and at>now()-interval '1 minute'", [p]))[0].n >= 30) throw new Err(429, "Слишком много сообщений подряд. Подождите минуту.");
       await q("insert into rod.chat(k,who,p,t,i,r) values($1,$2,$3,$4,$5,$6) on conflict(k) do nothing", [k, s.name, p, t, i, num(b.r || 1, .2, 5)]); return {};
     });
+  }
+  // Шахматы и шашки. Партию видят только двое игроков, каждый ход проверяет сервер
+  if (a == "games" || a == "game" || a == "gnew" || a == "gact") {
+    const me = s.p, GF = "id::int id,upd,kind,w,b,by,st,mv,res,why,dr"; if (!me) throw new Err(400, "Сначала выберите себя из списка");
+    if (a == "games") return { m: await q(`select ${GF} from rod.games where (w=$1 or b=$1) and (st<>'end' or upd>now()-interval '60 days') order by upd desc limit 60`, [me]) };
+    const id = Math.floor(Number(b.id)) || 0;
+    if (a == "game") { const g = (await q(`select ${GF} from rod.games where id=$1 and (w=$2 or b=$2)`, [id, me]))[0]; if (!g) throw new Err(404, "Этой партии уже нет"); return { g } }
+    // соперника зовём, только если он сейчас не смотрит на сайт
+    const call = async (p: string) => { if (!(await q("select 1 from rod.sessions where p=$1 and seen>now()-interval '45 seconds' limit 1", [p])).length) await ring(e, me, [p]) };
+    if (a == "gnew") {
+      const p = String(b.p), k = String(b.k), kind = b.kind == "d" ? "d" : "c"; if (!/^[\w-]{8,40}$/.test(k)) throw new Err(400, "Неверный номер"); if (!ID.test(p) || p === me) throw new Err(400, "Выберите соперника");
+      if (!(await q("select 1 from rod.items i where id=$1 and kind='person' and not gone and exists(select 1 from rod.sessions where p=i.id and (via<>'password' or admin))", [p])).length) throw new Err(400, "Этот человек ещё не заходил на сайт");
+      const r = await e.tx(async (q) => {
+        await q("select pg_advisory_xact_lock(720303)");
+        const o = (await q(`select ${GF} from rod.games where k=$4 or kind=$3 and st<>'end' and (w=$1 and b=$2 or w=$2 and b=$1) limit 1`, [me, p, kind, k]))[0]; if (o) return { g: o, old: true };
+        if ((await q("select count(*)::int n from rod.games where by=$1 and (st='wait' or at>now()-interval '10 minutes')", [me]))[0].n >= 15) throw new Err(429, "Слишком много приглашений. Дождитесь ответов.");
+        const w = b.side == "w" || b.side != "b" && crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? me : p;
+        return { g: (await q(`insert into rod.games(k,kind,w,b,by) values($1,$2,$3,$4,$5) returning ${GF}`, [k, kind, w, w == me ? p : me, me]))[0], old: false };
+      });
+      if (!r.old) bg(e, call(p)); return r;
+    }
+    const act = String(b.act), r = await e.tx(async (q) => {
+      const g = (await q(`select ${GF} from rod.games where id=$1 and (w=$2 or b=$2) for update`, [id, me]))[0]; if (!g) throw new Err(404, "Этой партии уже нет");
+      const my = g.w === me ? "w" : "b", opp = my == "w" ? g.b : g.w, turn = g.mv.length % 2 ? "b" : "w", put = async (o: any) => { Object.assign(g, o); g.upd = (await q("update rod.games set st=$2,mv=$3::text[],res=$4,why=$5,dr=$6,upd=now() where id=$1 returning upd", [g.id, g.st, g.mv, g.res, g.why, g.dr]))[0].upd };
+      let ringTo = "";
+      if (g.st == "end") { if (act == "quit" || act == "no") return { g, ringTo }; throw new Err(409, "Партия уже закончена") }
+      if (act == "no" || act == "quit" && g.st == "wait") { if (g.st != "wait") throw new Err(409, "Партия уже идёт"); await put({ st: "end", why: "no" }); return { g, ringTo } }
+      if (act == "yes") { if (g.st == "on") return { g, ringTo }; if (g.by === me) throw new Err(400, "Ждём ответа соперника"); await put({ st: "on" }); return { g, ringTo: opp } }
+      if (g.st != "on") throw new Err(409, "Соперник ещё не принял игру");
+      if (act == "move") {
+        const n = Math.floor(Number(b.n)), m = String(b.m).slice(0, 60); if (g.mv[n] === m && n == g.mv.length - 1) return { g, ringTo };
+        if (n !== g.mv.length) throw new Err(409, "Положение на доске изменилось"); if (turn != my) throw new Err(409, "Сейчас ход соперника");
+        let x; try { x = Rules.play(g.kind, [...g.mv, m]) } catch { throw new Err(400, "Так ходить нельзя") }
+        await put({ mv: [...g.mv, m], dr: g.dr === me ? g.dr : "", ...(x.end ? { st: "end", ...x.end } : {}) }); ringTo = opp;
+      } else if (act == "back") { if (turn == my || !g.mv.length) throw new Err(409, "Соперник уже ответил, ход не вернуть"); await put({ mv: g.mv.slice(0, -1), dr: "" }) }
+      else if (act == "draw") { if (g.dr && g.dr !== me) await put({ st: "end", res: "d", why: "agree" }); else if (!g.dr) { await put({ dr: me }); ringTo = opp } }
+      else if (act == "nodraw") await put({ dr: "" });
+      else if (act == "quit") { await put({ st: "end", res: my == "w" ? "b" : "w", why: "quit" }); ringTo = opp }
+      else throw new Err(400, "Неизвестное действие");
+      // итог настоящей партии одной строкой уходит в общий чат
+      if (g.st == "end" && g.mv.length >= 10) {
+        const N = Object.fromEntries((await q("select id,d from rod.items where id=any($1::text[])", [[g.w, g.b]])).map((x) => [x.id, [x.d.n, x.d.f].filter(Boolean).join(" ")])), nm = (p: string) => N[p] || "Родственник";
+        await q("select pg_advisory_xact_lock(720301)");
+        await q("insert into rod.chat(k,who,p,t) values($1,'Наш род','',$2) on conflict(k) do nothing", [`game-${g.id}-end`, `${g.kind == "c" ? "Шахматы" : "Шашки"}: ${nm(g.w)} и ${nm(g.b)}. ${g.res == "d" ? "Ничья" : "Победа: " + nm(g.res == "w" ? g.w : g.b)}.`]);
+      }
+      return { g, ringTo };
+    });
+    if (r.ringTo) bg(e, call(r.ringTo)); return { g: r.g };
   }
   // Полка «Полезное»
   const PF = "id::int id,at,p,cat,t,x,u,ut,i,vid,see,likes,edited", media = (L: any[]) => urls(e, L.flatMap((x) => [...x.i.flatMap((f: string) => [f + ".jpg", f + "-t.jpg"]), ...(x.vid ? [x.vid + ".mp4", x.vid + ".jpg"] : [])]));

@@ -42,4 +42,4 @@ function dictate(box,area,auto){if(!SR){if(IOS){if(auto)area.focus()}else box.hi
  const bad='Не получилось включить запись. Нажмите микрофон на клавиатуре и говорите.',begin=()=>{stop();live=true;quiet=0;draw();wd=setTimeout(()=>live&&halt(bad,1),20000);try{listen()}catch{halt(bad)}};
  b.addEventListener('click',()=>{if(live){halt();const v=area.value.trimEnd();if(v&&!/[.!?…]$/.test(v))area.value=v+'.';if(on())setTimeout(()=>read(['Записано. Нажмите жёлтую кнопку Сохранить.']),400)}else begin()});draw();if(auto)begin();return()=>{if(live)halt('',1)}}
 const box=()=>SR?`<div class="mic"><button type="button" class="b big">${mc}<span></span></button><p class="sub" role="status"></p></div>`:IOS?`<div class="mic"><p class="kb">${mc}<span>Нажмите на поле, потом на микрофон внизу клавиатуры, и говорите. Слова сами станут текстом.</span></p></div>`:'';
-return{start,bar,small,opened,stop,dictate,box,on,mode,tour:()=>{tour=on()},sr:!!SR,_:{parts,card}}})();
+return{start,say:t=>read(t),bar,small,opened,stop,dictate,box,on,mode,tour:()=>{tour=on()},sr:!!SR,_:{parts,card}}})();
