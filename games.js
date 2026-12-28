@@ -76,12 +76,11 @@ function tap(i){if(!live()||G.st!='on'||turn(G)!=my(G)||busy)return;const s=Rule
 async function open(id){if(!ME?.p)return Chat.pick();document.querySelectorAll('dialog[open]').forEach(d=>d!=D&&d.close());Voice.stop();if(!D.open)D.showModal();document.documentElement.classList.add('nos');if(id){const g=L.find(x=>x.id==id&&x.mv);G=null;view='';if(g)put(g,1);else{list();busy=false}try{const r=await api('game',{id});if(on())put(r.g,!!g);if(!g&&call(r.g)&&r.g.st=='on')say([told1(r.g,R),'Ваш ход.'])}catch(e){list();err(e.message)}return plan()}list();pull()}
 const play=p=>{open0();fresh(p)},open0=()=>{document.querySelectorAll('dialog[open]').forEach(d=>d!=D&&d.close());Voice.stop();if(!D.open)D.showModal();document.documentElement.classList.add('nos')};
 // у кого сейчас мой ход: строка под названием, значок чата и короткое сообщение
-const tell=()=>{Live.strip?.();Chat.badge()};
+const mark=()=>{const b=$('gms'),n=mineL().filter(g=>g.st!='end').length,c=$('gmn');b.hidden=!ME?.p;c.hidden=!n;c.textContent=n;b.setAttribute('aria-label',n?'Игры, ваш ход: '+n:'Игры')},tell=()=>{Live.strip?.();mark()};
 function sync(gm){if(!gm)return;const o=JSON.stringify(L.filter(g=>g.st!='end').map(g=>[g.id,g.st,cnt(g)]));const keep=new Map(L.map(g=>[g.id,g]));L=[...gm.map(g=>{const k=keep.get(g.id);return k?.mv&&k.mv.length==g.n&&k.st==g.st?k:g}),...L.filter(g=>g.st=='end'&&!gm.some(x=>x.id==g.id))];
  if(o!=JSON.stringify(L.filter(g=>g.st!='end').map(g=>[g.id,g.st,cnt(g)])))tell();for(const g of L)if(call(g)&&g.st!='end'){const k=g.st+cnt(g);if(told.get(g.id)!==k){const f=!told.size&&!told.f;told.set(g.id,k);if(!document.querySelector('dialog[open]')&&!f)Live.say(g.st=='wait'?`${nm(opp(g))} зовёт ${INV[g.kind]}`:`Ваш ход: играет ${nm(opp(g))}`)}}told.f=1}
 const wait=()=>mineL().filter(g=>g.st!='end').map(g=>({id:g.id,o:opp(g)}));
-const bar=()=>{const n=mineL().filter(g=>g.st!='end').length;return `<button class="gmb" data-gm><svg viewBox="0 0 45 45" aria-hidden="true">${FIG.N}${BASE}</svg><span>Игры</span>${n?`<b>Ваш ход</b>`:''}</button>`};
-function init(){D=$('game');D.addEventListener('close',()=>{clearTimeout(tm);view='';G=R=null;sel='';Voice.stop();document.documentElement.classList.remove('nos')});
+function init(){D=$('game');mark();$('gms').addEventListener('click',()=>open());D.addEventListener('close',()=>{clearTimeout(tm);view='';G=R=null;sel='';Voice.stop();document.documentElement.classList.remove('nos')});
  document.addEventListener('click',e=>{const b=e.target.closest('[data-game]');if(b){e.stopPropagation();open(+b.dataset.game)}});
  D.addEventListener('click',async e=>{const c=s=>e.target.closest(s);let b;if(e.target==D||c('[data-x]'))return D.close();if(c('[data-bk]')){if(busy)return;list();return pull()}if(b=c('[data-g]'))return open(+b.dataset.g);if(c('[data-new]'))return fresh();
   if(b=c('[data-kd]')){nk=b.dataset.kd;const y=q('.cl2').scrollTop;fresh();q('.cl2').scrollTop=y;return}if(b=c('[data-sd]')){ns=b.dataset.sd;D.querySelectorAll('[data-sd]').forEach(x=>x.setAttribute('aria-pressed',x==b));return}
@@ -94,4 +93,4 @@ function init(){D=$('game');D.addEventListener('close',()=>{clearTimeout(tm);vie
    if(a=='quit'&&G.st=='on'&&!b.dataset.y||a=='draw'&&!G.dr&&!b.dataset.y){b.dataset.y=1;b.textContent=a=='quit'?'Точно сдаться?':'Предложить ничью?';return}
    if((a=='no'||a=='quit'&&G.st=='wait')){await act(a);if(G?.st=='end'){list();pull()}return}return act(a)}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(tm);else if(on())pull()})}
-return{init,open,play,sync,wait,bar,n:()=>mineL().filter(g=>g.st!='end').length,can:id=>!!ME?.p&&id!=ME.p&&(ME.lk||[]).includes(id)}})();
+return{init,open,play,sync,wait,n:()=>mineL().filter(g=>g.st!='end').length,can:id=>!!ME?.p&&id!=ME.p&&(ME.lk||[]).includes(id)}})();

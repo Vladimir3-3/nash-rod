@@ -4,7 +4,7 @@ const Dm=(()=>{let D,L=null,view='',to='',M=new Map(),UR={},v=0,more=false,rt=0,
 const q=s=>D.querySelector(s),P=id=>IT.get(id)?.d,nm=id=>P(id)?.n||'Родственник',full=id=>{const d=P(id);return d?[d.n,d.f].filter(Boolean).join(' '):'Родственник'},on=()=>!!D?.open,{av,day,hm,text}=Chat.kit,here=id=>(Live.on||[]).includes(id),ok=()=>!!ME?.p&&ME.via!='password';
 const can=id=>ok()&&id!=ME.p&&(ME.lk||[]).includes(id),n=()=>U.reduce((s,x)=>s+x.n,0),wait=()=>U.map(x=>({o:x.p,n:x.n}));
 const ic='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 17V7A1.5 1.5 0 0 1 4 5.5zM3.5 7l8.5 6 8.5-6"/></svg>';
-const bar=()=>ok()?`<button class="gmb" data-dml>${ic}<span>Личные</span>${n()?`<b>${n()}</b>`:''}</button>`:'';
+const bar=()=>ok()?`<button class="gmb" data-dml>${ic}<span>Личные сообщения</span>${n()?`<b>${n()}</b>`:''}</button>`:'';
 const err=t=>{const e=on()&&q('.err');if(e)e.textContent=t},down=()=>{if(L)L.scrollTop=L.scrollHeight},nw=()=>key=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
 const head=(t,b)=>`<header>${b?'<button class="b bkk" data-bk aria-label="Ко всем перепискам"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button>':''}${t}<button class="b" data-x>Закрыть</button></header>`;
 // все переписки и те, кому можно написать
