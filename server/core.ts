@@ -28,12 +28,12 @@ export function clean(kind: string, d: any) {
 const get = async (q: Q, k: string) => (await q("select v from rod.settings where k=$1", [k]))[0]?.v;
 const set = (q: Q, k: string, v: unknown) => q("insert into rod.settings(k,v) values($1,$2::text::jsonb) on conflict(k) do update set v=excluded.v", [k, JSON.stringify(v)]);
 async function urls(e: Env, want: string[]) {
-  const c = await get(e.q, "signed"), now = Date.now(), ok = c && c.exp > now + 864e5, u: Record<string, string> = ok ? c.u : {}, miss = want.filter((p) => !u[p]);
-  if (miss.length) { Object.assign(u, await e.st.sign(miss, 7 * 86400)); await set(e.q, "signed", { exp: ok ? c.exp : now + 7 * 864e5, u }) }
-  return Object.fromEntries(want.map((p) => [p, u[p]]));
+  const c = await get(e.q, "signed"), now = Date.now(), ok = c && c.exp > now + 864e5, u: Record<string, string> = ok ? c.u : {}, miss = want.filter((p) => !(p in u));
+  if (miss.length) { const g = await e.st.sign(miss, 7 * 86400); for (const p of miss) u[p] = g[p] || ""; await set(e.q, "signed", { exp: ok ? c.exp : now + 7 * 864e5, u }) }
+  return Object.fromEntries(want.filter((p) => u[p]).map((p) => [p, u[p]]));
 }
 const last = async (q: Q) => (await q("select coalesce(max(id),0)::int n from rod.log"))[0].n;
-const files = (it: any[], page: any) => { const s = new Set<string>(Object.keys(page?.al || {})); for (const x of it) { const d = x.d; if (d.ph) { s.add(d.ph + ".jpg"); s.add(d.ph + "-t.jpg") } (d.dc || []).forEach((f: string) => s.add(f + ".jpg")); if (d.i) s.add(d.i + ".jpg") } return [...s] };
+const files = (it: any[], page: any) => { const s = new Set<string>(Object.keys(page?.al || {})); for (const x of it) { const d = x.d; if (d.ph) { s.add(d.ph + ".jpg"); s.add(d.ph + "-t.jpg"); s.add(d.ph + "-m.jpg") } (d.dc || []).forEach((f: string) => s.add(f + ".jpg")); if (d.i) { s.add(d.i + ".jpg"); s.add(d.i + "-m.jpg") } } return [...s] };
 async function newSession(q: Q, name: string, admin: boolean) { const t = rnd(); await q("insert into rod.sessions(token,name,admin) values($1,$2,$3)", [await sha(t), name, admin]); return { t, name, admin } }
 const pass = (v: unknown) => { const s = typeof v == "string" ? v : ""; if (s.length < 8 || s.length > 72) throw new Err(400, "Пароль: от 8 до 72 знаков"); return s };
 const who = (v: unknown) => { const s = str(v, 40); if (!s) throw new Err(400, "Впишите своё имя"); return s };
@@ -85,7 +85,7 @@ async function ring(e: Env, from: string, see: string[] | null) {
 }
 async function sweep(e: Env) {
   const L: string[] = await get(e.q, "trash") || []; if (!L.length) return; await e.q("delete from rod.settings where k='trash'");
-  for (const f of L) if (/^u\/[0-9a-f]{20}$/.test(f) && !(await e.q("select 1 from rod.items where not gone and (d->>'ph'=$1 or d->>'i'=$1) limit 1", [f])).length) { await e.st.del(f + ".jpg"); await e.st.del(f + "-t.jpg") }
+  for (const f of L) if (/^u\/[0-9a-f]{20}$/.test(f) && !(await e.q("select 1 from rod.items where not gone and (d->>'ph'=$1 or d->>'i'=$1) limit 1", [f])).length) { await e.st.del(f + ".jpg"); await e.st.del(f + "-t.jpg"); await e.st.del(f + "-m.jpg") }
 }
 // Дни рождения. Раз в день, при первом заходе кого-то из родных, в чат ложится сообщение: живых поздравляем, ушедших вспоминаем
 const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -153,7 +153,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const raw = String(b.data || ""); if (raw.length > 4e6) throw new Err(413, "Фото слишком большое");
     const bin = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); if (bin[0] != 0xff || bin[1] != 0xd8 || bin[2] != 0xff) throw new Err(400, "Нужен снимок JPEG");
     const base = b.base ? file(b.base) : "u/" + rnd(10); if (!(b.cover ? /^v\/[0-9a-f]{20}$/ : /^u\/[0-9a-f]{20}$/).test(base)) throw new Err(400, "Неверное имя файла");
-    await e.st.put(base + (b.thumb ? "-t" : "") + ".jpg", bin); return { base };
+    await e.st.put(base + (b.thumb ? "-t" : b.mid ? "-m" : "") + ".jpg", bin); return { base };
   }
   // Людей убирает только владелец древа. Имя и даты того, кто вошёл по личной ссылке, меняет он сам или владелец
   const LOCK: [string, string][] = [["n", "имя"], ["o", "отчество"], ["f", "фамилию"], ["yr", "даты"]];

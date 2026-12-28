@@ -4,7 +4,7 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,q=s=>D.querySel
 const place=(k,d,ax,an)=>{const m=S.get(k);if(!m)return;const n=k-i;m.style.transition=an?'transform .28s cubic-bezier(.22,.7,.25,1)':'none';const v=`calc(${n*100}% + ${n*24+d}px)`;m.style.transform=ax=='y'?`translate3d(0,${v},0)`:`translate3d(${v},0,0)`};
 const all=(d,ax,an)=>S.forEach((_,k)=>place(k,d,ax,an));
 function render(){for(const[k,m]of S)if(Math.abs(k-i)>1){m.remove();S.delete(k)}
- for(const k of[i,i+1,i-1])if(LS[k]&&!S.has(k)){const b=document.createElement('div'),m=new Image();b.className='vi';m.alt=LS[k].t||'Семейное фото';m.draggable=false;m.src=LS[k].u;b.append(m);S.set(k,b);T.append(b)}
+ for(const k of[i,i+1,i-1])if(LS[k]&&!S.has(k)){const b=document.createElement('div'),m=new Image();b.className='vi';m.alt=LS[k].t||'Семейное фото';m.draggable=false;{const L=LS[k];if(L.s&&L.s!=L.u&&innerWidth<720){m.src=L.s;const F=new Image();F.onload=()=>{if(S.get(k)==b)m.src=L.u};F.src=L.u}else m.src=L.u}b.append(m);S.set(k,b);T.append(b)}
  all(0,'x');S.forEach((m,k)=>m.setAttribute('aria-hidden',k!=i));C.textContent=LS[i].t||'';q('.vn').textContent=LS.length>1?`${i+1} из ${LS.length}`:'';q('.vp').hidden=!i;const a=LS[i].act,z=q('.va');z.hidden=!a;z.disabled=false;z.textContent=a?.label||'';delete z.dataset.ok;q('.vx').hidden=i>=LS.length-1}
 const settle=()=>{if(busy){clearTimeout(busy.t);const f=busy.f;busy=null;f()}};
 function go(n,ax='x'){settle();if(!LS[i+n]){all(0,ax,true);return}
