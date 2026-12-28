@@ -50,3 +50,9 @@ return{open,close,get on(){return on}}})();
 {const R=new Map(),go=b=>{if(!b.isConnected)return;b.style.opacity='.999';requestAnimationFrame(()=>requestAnimationFrame(()=>{b.style.opacity=''}))},ask=n=>{const b=(n.nodeType==1?n:n.parentElement)?.closest('dialog,#who');if(!b||b.id=='vw')return;clearTimeout(R.get(b));if(!R.has(b))requestAnimationFrame(()=>go(b));R.set(b,setTimeout(()=>{R.delete(b);go(b)},260))};
  new MutationObserver(L=>{for(const l of L)ask(l.target)}).observe(document.documentElement,{childList:true,characterData:true,subtree:true});
  addEventListener('load',e=>{if(e.target.tagName=='IMG')ask(e.target)},true)}
+// Кнопка «Назад» на телефоне закрывает открытое окно или карточку, а не уводит с сайта
+const Nav=(()=>{let own=false,q=0;const who=()=>document.getElementById('who'),top=()=>[...document.querySelectorAll('dialog[open]')].filter(d=>d.id!='vw').pop(),any=()=>!!top()||!!who()?.classList.contains('open');
+if(history.state?.nav)history.replaceState(null,'');
+const sync=()=>{q=0;if(View.on)return;const h=history.state?.nav;if(any()&&!h){history.scrollRestoration='manual';history.pushState({nav:1},'')}else if(!any()&&h){own=true;history.back()}},ask=()=>{q||=setTimeout(sync,80)};
+addEventListener('popstate',()=>{if(own){own=false;return ask()}if(View.on||history.state)return ask();const d=top();if(d){const b=d.querySelector('[data-bk]');if(b)b.click();else if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close()}else if(who()?.classList.contains('open'))document.getElementById('x').click();ask()});
+document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(ask).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});new MutationObserver(ask).observe(who(),{attributes:true,attributeFilter:['class']})});return{}})();
