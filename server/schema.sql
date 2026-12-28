@@ -42,3 +42,11 @@ create index on rod.games(w);
 create index on rod.games(b);
 alter table rod.games enable row level security;
 revoke all on rod.games from public;
+-- личные сообщения: a = кто написал, b = кому, rd = когда прочитано. Отдельно от общего чата, чтобы его запросы их не касались
+create sequence rod.dm_v;
+create table rod.dm(id bigint generated always as identity primary key, v bigint not null default nextval('rod.dm_v'), at timestamptz not null default now(), k text unique not null, a text not null, b text not null, t text not null default '', i text not null default '', r real not null default 1, rd timestamptz, gone boolean not null default false);
+create index on rod.dm(a,b,id);
+create index on rod.dm(b,a,id);
+alter table rod.dm enable row level security;
+revoke all on rod.dm from public;
+revoke all on sequence rod.dm_v from public;

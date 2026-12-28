@@ -226,7 +226,7 @@ export async function run(e: Env, b: any): Promise<any> {
     const r = old ? await q(`select ${F} from rod.chat where id<$1 and not gone order by id desc limit ${N}`, [old]) : v ? await q(`select ${F} from rod.chat where v>$1 order by v limit 200`, [v]) : await q(`select ${F} from rod.chat where not gone order by id desc limit ${N}`);
     const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : (await q("select coalesce(max(v),0)::int v from rod.chat"))[0].v;
     if (v) await q("update rod.push set sent=null where sid=$1 and sent is not null", [s.id]);
-    return { v: top, on: await here(q), gm: s.p ? await q("select id::int id,kind,w,b,by,st,cardinality(mv)::int n from rod.games where st<>'end' and (w=$1 or b=$1) order by upd desc limit 40", [s.p]) : [], rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    return { v: top, on: await here(q), dm: s.p && own ? await q("select a p,count(*)::int n,max(id)::int id from rod.dm where b=$1 and rd is null and not gone group by a", [s.p]) : [], gm: s.p ? await q("select id::int id,kind,w,b,by,st,cardinality(mv)::int n from rod.games where st<>'end' and (w=$1 or b=$1) order by upd desc limit 40", [s.p]) : [], rv: await last(q), sh: (await q(`select coalesce(max(id),0)::int n from rod.posts where not gone and p<>$1 and ${VIS}`, [s.p || ""]))[0].n, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ who, v: _, ...x }) => ({ ...x, my: s.admin || x.p === s.p })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
   }
   if (a == "say") {
     const t = str(b.m, 3000), i = file(b.i), p = s.p, k = String(b.k); if (!p) throw new Err(400, "Сначала выберите себя из списка"); if (!t && !i) throw new Err(400, "Напишите сообщение");
@@ -236,6 +236,28 @@ export async function run(e: Env, b: any): Promise<any> {
       if ((await q("select count(*)::int n from rod.chat where p=$1 and at>now()-interval '1 minute'", [p]))[0].n >= 30) throw new Err(429, "Слишком много сообщений подряд. Подождите минуту.");
       await q("insert into rod.chat(k,who,p,t,i,r) values($1,$2,$3,$4,$5,$6) on conflict(k) do nothing", [k, s.name, p, t, i, num(b.r || 1, .2, 5)]); return {};
     });
+  }
+  // Личные сообщения. Доступны только вошедшим по личной ссылке, видят их двое, владелец древа чужих не видит
+  if (a == "dms" || a == "dm" || a == "dsay" || a == "dunsay") {
+    const me = s.p, DF = "id::int id,v::int v,at,a,t,i,r,gone", N = 40; if (!me || s.via == "password") throw new Err(403, "Личные сообщения открываются только по личной ссылке");
+    if (a == "dms") return { m: (await q("select * from (select distinct on (p) p,id::int id,at,a=$1 me,left(t,90) t,i<>'' i,(select count(*)::int from rod.dm u where u.b=$1 and u.a=z.p and u.rd is null and not u.gone) n from (select *,case when a=$1 then b else a end p from rod.dm where (a=$1 or b=$1) and not gone) z order by p,id desc) y order by id desc limit 100", [me])) };
+    if (a == "dunsay") {
+      const r = await q("update rod.dm o set gone=true,t='',i='',v=nextval('rod.dm_v') from (select id,i from rod.dm where id=$1 and a=$2 and not gone for update) z where o.id=z.id returning z.i f", [Math.floor(Number(b.id) || 0), me]); if (!r.length) throw new Err(403, "Можно удалить только своё сообщение");
+      const f = r[0].f; if (f && !(await q("select 1 from rod.items where d->>'ph'=$1 or d->>'i'=$1 union all select 1 from rod.chat where i=$1 union all select 1 from rod.posts where $1=any(i) union all select 1 from rod.dm where i=$1 limit 1", [f])).length) bg(e, (async () => { await e.st.del(f + ".jpg"); await e.st.del(f + "-t.jpg") })()); return {};
+    }
+    const p = String(b.p); if (!ID.test(p) || p === me) throw new Err(400, "Выберите, кому написать");
+    if (a == "dm") {
+      const v = Math.max(0, Math.floor(Number(b.v) || 0)), old = Math.max(0, Math.floor(Number(b.before) || 0)), W = "(a=$1 and b=$2 or a=$2 and b=$1)";
+      const r = old ? await q(`select ${DF} from rod.dm where ${W} and id<$3 and not gone order by id desc limit ${N}`, [me, p, old]) : v ? await q(`select ${DF} from rod.dm where ${W} and v>$3 order by v limit 200`, [me, p, v]) : await q(`select ${DF} from rod.dm where ${W} and not gone order by id desc limit ${N}`, [me, p]);
+      if (!old) { await q("update rod.dm set rd=now() where b=$1 and a=$2 and rd is null and id<=$3", [me, p, r.reduce((m, x) => Math.max(m, x.id), 0)]); await q("update rod.push set sent=null where sid=$1 and sent is not null", [s.id]) }
+      const top = v ? r.reduce((m, x) => Math.max(m, x.v), v) : Math.max(1, (await q(`select coalesce(max(v),0)::int v from rod.dm where ${W}`, [me, p]))[0].v), rt = (await q("select coalesce(max(id),0)::int n from rod.dm where a=$1 and b=$2 and rd is not null", [me, p]))[0].n;
+      return { v: top, rt, more: !v && r.length == N, m: r.sort((x, y) => x.id - y.id).map(({ a: f, v: _, ...x }) => ({ ...x, me: f === me })), urls: await urls(e, r.flatMap((x) => x.i ? [x.i + ".jpg", x.i + "-t.jpg"] : [])) };
+    }
+    const t = str(b.m, 3000), i = file(b.i), k = String(b.k); if (!t && !i) throw new Err(400, "Напишите сообщение"); if (!/^[\w-]{8,40}$/.test(k)) throw new Err(400, "Неверный номер"); if (i && !/^u\/[0-9a-f]{20}$/.test(i)) throw new Err(400, "Неверное имя файла");
+    if (!(await q("select 1 from rod.items i where id=$1 and kind='person' and not gone and exists(select 1 from rod.sessions where p=i.id and via<>'password')", [p])).length) throw new Err(400, "Этот человек ещё не заходил по личной ссылке");
+    if ((await q("select count(*)::int n from rod.dm where a=$1 and at>now()-interval '1 minute'", [me]))[0].n >= 30) throw new Err(429, "Слишком много сообщений подряд. Подождите минуту.");
+    const nw = await q("insert into rod.dm(k,a,b,t,i,r) values($1,$2,$3,$4,$5,$6) on conflict(k) do nothing returning id", [k, me, p, t, i, num(b.r || 1, .2, 5)]);
+    if (nw.length && !(await q("select 1 from rod.sessions where p=$1 and seen>now()-interval '45 seconds' limit 1", [p])).length) bg(e, ring(e, me, [p])); return {};
   }
   // Шахматы и шашки. Партию видят только двое игроков, каждый ход проверяет сервер
   if (a == "games" || a == "game" || a == "gnew" || a == "gact") {
