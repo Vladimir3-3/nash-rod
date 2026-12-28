@@ -19,7 +19,7 @@ async function claim(i){const r=await api('claim',{i,dev:dev()});mem.set(r.t);ck
 // разбираем адрес до обычного входа; true значит, что экран уже занят
 async function boot(){const m=/^#(i|h)=([0-9a-f]{40})(?![0-9a-f])/.exec(location.hash),had=!!mem.get();
  if(m?.[1]=='h'||!m&&!had&&app()&&ck()){const k=m?m[2]:ck();if(had){strip();return false}if(app()){try{await claim(k);await enter();return true}catch(e){strip();ck('');gp('Вход со значка устарел. Попросите прислать новую личную ссылку.');return true}}strip();return false}
- if(!m)return false;gp('Проверяем ссылку…','wait');let r;try{r=await api('peek',{i:m[2]})}catch(e){gp(e.message);return true}
+ if(!m)return false;gp('Проверяем ссылку…','wait');let r;try{r=await api('peek',{i:m[2]})}catch(e){gp(e.message);again();return true}
  if(!r.ok){strip();if(had&&r.me)return false;gp('Эта ссылка уже использована или устарела. Попросите прислать новую, это займёт минуту.');if(had)mem.set(null);return true}
  if(had&&r.me?.same){strip();return false}
  if(r.me?.admin&&!r.me.same){gp('Ссылка для: '+r.name+'. Здесь открыт ваш вход, поэтому её нужно нажать на другом телефоне. Она остаётся рабочей.');const b=$('gb');b.hidden=false;b.textContent='Открыть древо';$('gf').onsubmit=e=>{e.preventDefault();strip();enter()};return true}

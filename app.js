@@ -5,8 +5,12 @@ const C={g:'#ffbd98',s:'#eef1fb',p:'#a9c8ff',k:'#ffdc93',w:'#ffffff',q:'#9fe0cf'
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mem={get(){try{return localStorage.getItem(KEY)||sessionStorage.getItem(KEY)}catch{return mem.v}},set(v){mem.v=v;try{sessionStorage.removeItem(KEY);v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}},keep(on){const t=mem.get();try{if(on||!t)mem.set(t);else{sessionStorage.setItem(KEY,t);localStorage.removeItem(KEY)}}catch{}}};let ME=null;
 const note={get(){try{return sessionStorage.getItem('rod-open')}catch{return null}},set(v){try{v?sessionStorage.setItem('rod-open',v):sessionStorage.removeItem('rod-open')}catch{}}};
-async function api(a,d){let r;try{r=await fetch(API,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({a,t:mem.get(),...d})})}catch{throw Error('Нет связи. Проверьте интернет и повторите.')}
- let j;try{j=await r.json()}catch{throw Error('Сервер не ответил. Попробуйте ещё раз.')}
+// у некоторых операторов запрос к базе не доходит и висит без ошибки, поэтому у входа есть предел ожидания
+const WAIT={peek:15e3,status:15e3,claim:2e4,login:2e4,load:45e3},SLOW='Страница открылась, но древо не отвечает: ваш интернет его не пропускает. Смените сеть, мобильный интернет на Wi-Fi или наоборот, и попробуйте ещё раз.';
+const again=()=>{const b=$('gb');if(!b)return;$('gi').hidden=true;b.hidden=false;b.disabled=false;b.textContent='Попробовать ещё раз';$('gf').onsubmit=e=>{e.preventDefault();location.reload()}};
+async function api(a,d){const c=WAIT[a]?new AbortController:null,tm=c&&setTimeout(()=>c.abort(),WAIT[a]);let r,j;try{
+ try{r=await fetch(API,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({a,t:mem.get(),...d}),signal:c?.signal})}catch{throw Error(c?.signal.aborted?SLOW:'Нет связи. Проверьте интернет и повторите.')}
+ try{j=await r.json()}catch{throw Error(c?.signal.aborted?SLOW:'Сервер не ответил. Попробуйте ещё раз.')}}finally{clearTimeout(tm)}
  if(!r.ok){if(r.status==401){mem.set(null);location.reload()}throw Error(j.err||'Не получилось')}return j}
 const spark=(x,y,r,c)=>{const k=r*.13;return `<path fill="${c}" d="M${x},${y-r}Q${x+k*.6},${y-k*.6} ${x+r},${y}Q${x+k*.6},${y+k*.6} ${x},${y+r}Q${x-k*.6},${y+k*.6} ${x-r},${y}Q${x-k*.6},${y-k*.6} ${x},${y-r}Z"/>`};
 const num=(n,a,b,c)=>n+' '+(n%10==1&&n%100!=11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c);
@@ -23,7 +27,7 @@ async function stale(){try{const c=new AbortController,t=setTimeout(()=>c.abort(
 {let off=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)off=Date.now();else if(off&&Date.now()-off>18e5&&!document.querySelector('dialog[open]'))stale()})}
 async function enter(){if(await stale())return;$('gp').className='wait';$('gp').textContent='Открываем древо…';$('gi').hidden=true;$('gb').hidden=true;const d=await api('load');ME=d.me;RAW=d.items;SG=d.urls;PG=d.page;RV=d.rv||0;IT=new Map(RAW.map(x=>[x.id,x]));const go=()=>{$('app').hidden=false;start(d);$('gate').remove()};let sk;try{sk=sessionStorage.getItem('rod-skip')}catch{}if(IT.has(ME.p)||sk)go();else Chat.hello(go)}
 const oops=e=>e instanceof TypeError||e instanceof ReferenceError?(console.error(e),'Не получилось открыть древо. Обновите страницу.'):e.message;
-addEventListener('DOMContentLoaded',async()=>{const k=/^#setup=([0-9a-f]+)$/.exec(location.hash);try{if(k)return gate('setup',k[1]);if(await Door.boot())return;if(mem.get())return await enter();const s=await api('status');gate(!s.ready?'none':s.lock?'lock':'login')}catch(e){$('gp').className='';$('gp').textContent=oops(e)}});
+addEventListener('DOMContentLoaded',async()=>{const k=/^#setup=([0-9a-f]+)$/.exec(location.hash);try{if(k)return gate('setup',k[1]);if(await Door.boot())return;if(mem.get())return await enter();const s=await api('status');gate(!s.ready?'none':s.lock?'lock':'login')}catch(e){$('gp').className='';$('gp').textContent=oops(e);again()}});
 $('gf').addEventListener('submit',e=>e.preventDefault());
 
 let RAW,SG,PG,IT,RV=0;
