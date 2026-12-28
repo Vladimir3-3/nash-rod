@@ -8,10 +8,16 @@ const note={get(){try{return sessionStorage.getItem('rod-open')}catch{return nul
 // у некоторых операторов запрос к базе не доходит и висит без ошибки, поэтому у входа есть предел ожидания
 const WAIT={peek:15e3,status:15e3,claim:2e4,login:2e4,load:45e3},SLOW='Страница открылась, но древо не отвечает: ваш интернет его не пропускает. Смените сеть, мобильный интернет на Wi-Fi или наоборот, и попробуйте ещё раз.';
 const again=()=>{const b=$('gb');if(!b)return;$('gi').hidden=true;b.hidden=false;b.disabled=false;b.textContent='Попробовать ещё раз';$('gf').onsubmit=e=>{e.preventDefault();location.reload()}};
-async function api(a,d){const c=WAIT[a]?new AbortController:null,tm=c&&setTimeout(()=>c.abort(),WAIT[a]);let r,j;try{
- try{r=await fetch(API,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({a,t:mem.get(),...d}),signal:c?.signal})}catch{throw Error(c?.signal.aborted?SLOW:'Нет связи. Проверьте интернет и повторите.')}
- try{j=await r.json()}catch{throw Error(c?.signal.aborted?SLOW:'Сервер не ответил. Попробуйте ещё раз.')}}finally{clearTimeout(tm)}
- if(!r.ok){if(r.status==401){mem.set(null);location.reload()}throw Error(j.err||'Не получилось')}return j}
+// Посредник (relay/index.ts): если оператор обрывает ответы базы, сайт сам переходит на него и неделю помнит об этом
+const SB='https://ekpweweshtjggxoglblr.supabase.co',RELAY='https://nash-rod-relay-production.up.railway.app';
+const via={get(){try{return+localStorage.getItem('rod-via')>Date.now()}catch{return!!via.v}},set(on){via.v=on;try{on?localStorage.setItem('rod-via',Date.now()+6048e5):localStorage.removeItem('rod-via')}catch{}}};
+async function call(v,body,signal){let r,t,j;try{r=await fetch(v?RELAY+'/rod':API,{method:'POST',headers:{'content-type':'text/plain'},body,signal});t=await r.text()}catch{throw Error('Нет связи. Проверьте интернет и повторите.')}
+ try{j=JSON.parse(v?t.replaceAll(SB+'/storage/',RELAY+'/storage/'):t)}catch{throw Error('Сервер не ответил. Попробуйте ещё раз.')}return{v,r,j}}
+// чтение безопасно спросить двумя путями: второй включается, когда первый молчит или сорвался, дальше идём тем, что ответил
+const both=(v,body,c,ms)=>new Promise((ok,no)=>{let left=2,on=0;const C=[new AbortController,new AbortController],go=(k,w)=>call(w,body,C[k].signal).then(x=>{clearTimeout(tm);C[1-k].abort();if(w!=v)via.set(w);ok(x)},e=>{if(!--left)no(e);else second()}),second=()=>{if(on++)return;clearTimeout(tm);go(1,!v)},tm=setTimeout(second,ms);c.signal.addEventListener('abort',()=>{clearTimeout(tm);C.forEach(x=>x.abort());no(Error(SLOW))});go(0,v)});
+async function api(a,d){const c=new AbortController,tm=WAIT[a]&&setTimeout(()=>c.abort(),WAIT[a]),body=JSON.stringify({a,t:mem.get(),...d}),v=via.get();let x;
+ try{x=await(a=='load'||a=='peek'||a=='status'?both(v,body,c,a=='load'?7e3:5e3):call(v,body,c.signal))}catch(e){throw c.signal.aborted?Error(SLOW):e}finally{clearTimeout(tm)}
+ const{r,j}=x;if(!r.ok){if(r.status==401){mem.set(null);location.reload()}throw Error(j.err||'Не получилось')}return j}
 const spark=(x,y,r,c)=>{const k=r*.13;return `<path fill="${c}" d="M${x},${y-r}Q${x+k*.6},${y-k*.6} ${x+r},${y}Q${x+k*.6},${y+k*.6} ${x},${y+r}Q${x-k*.6},${y+k*.6} ${x-r},${y}Q${x-k*.6},${y-k*.6} ${x},${y-r}Z"/>`};
 const num=(n,a,b,c)=>n+' '+(n%10==1&&n%100!=11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c);
 const field=(l,h,s)=>`<label class="f"><span>${l}</span>${h}${s?`<small>${s}</small>`:''}</label>`;
