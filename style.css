@@ -215,3 +215,5 @@ input.ro{opacity:.6}
 @media(max-width:859px){#sh,#gms{width:52px;height:52px;right:auto;left:calc(12px + env(safe-area-inset-left))}#sh{top:calc(14px + env(safe-area-inset-top));padding:11px}#gms{top:calc(76px + env(safe-area-inset-top));padding:9px}#now{margin-left:calc(70px + env(safe-area-inset-left));max-width:none;justify-content:flex-start;padding-left:6px}}
 .gl.cl2>:first-child{margin-top:0}
 @media(max-width:859px){.ttl .leg{padding-left:44px;font-size:15px}#gms{top:calc(78px + env(safe-area-inset-top))}}
+
+.po .ct{min-width:0;padding:0;border-radius:0;background:none;color:var(--gold);font-weight:400;font-size:14px;text-align:left}
