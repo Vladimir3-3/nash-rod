@@ -4,7 +4,7 @@ window.makeScene=function(cv,D){
  const ren=new WebGLRenderer({canvas:cv,antialias:(devicePixelRatio||1)<1.6,powerPreference:'high-performance'});ren.autoClear=false;
  const bg=new Scene(),sc=new Scene(),oc=new OrthographicCamera(-1,1,1,-1,0,1),cam=new PerspectiveCamera(42,1,.1,100),TL=new TextureLoader(),V=(x,y,z)=>new Vector3(x,y,z);
  const tx=(u,rep=true)=>{const t=TL.load(u,()=>dirty=true);t.wrapS=rep?RepeatWrapping:ClampToEdgeWrapping;t.wrapT=ClampToEdgeWrapping;t.generateMipmaps=false;t.minFilter=t.magFilter=LinearFilter;return t};let dirty=true;
- const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1},dm:{value:0},cd:{value:20},kk:{value:1}};for(const k of['lo','mi','hi','hl','ms','is'])U[k]={value:new Vector3(1,1,1)};
+ const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1},dm:{value:0},cd:{value:20},cf:{value:new Vector2(0,1)},kk:{value:1}};for(const k of['lo','mi','hi','hl','ms','is'])U[k]={value:new Vector3(1,1,1)};
  bg.add(Object.assign(new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{...U,p:{value:tx('pano.webp')},a:{value:tx('land1.webp')},b:{value:tx('land2.webp')},c:{value:tx('land3.webp')},wn:{value:D.season=='winter'?1:0}},
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`uniform vec2 res;uniform float az,hz,ppd,wn,kk;uniform vec3 lo,mi,hi,hl,ms;uniform sampler2D p,a,b,c;
@@ -56,6 +56,6 @@ window.makeScene=function(cv,D){
   light(on){Lg.forEach((l,i)=>{l[0]=on&&on.has(i)?1:0;l[1]=!on||on.has(i)?1:.1})},
   cam(s){const a=s.a*rad,tl=s.t*rad,cd=Math.cos(tl)*s.d;cam.position.set(s.x+Math.sin(a)*cd,s.y+Math.sin(tl)*s.d,s.z+Math.cos(a)*cd);cam.lookAt(s.x,s.y,s.z);cam.setViewOffset(W,H,s.ox,s.oy,W,H);cam.updateMatrixWorld()},
   at(p,o){v.set(p[0],p[1],p[2]).applyMatrix4(cam.matrixWorldInverse);o.z=-v.z;v.applyMatrix4(cam.projectionMatrix);o.x=(v.x*.5+.5)*W;o.y=(.5-v.y*.5)*H;return o},
-  frame(s,time,dt,dm){T.value=U.t.value=time;const k=1-Math.exp(-dt*7),L=LT.image.data;Lg.forEach((l,i)=>{L[i*4]+=(l[0]-L[i*4])*k;L[i*4+1]+=(l[1]-L[i*4+1])*k});LT.needsUpdate=OT.needsUpdate=true;U.cd.value=s.d;U.dm.value=dm??0;land.tick(time);
+  frame(s,time,dt,dm){T.value=U.t.value=time;const k=1-Math.exp(-dt*7),L=LT.image.data;Lg.forEach((l,i)=>{L[i*4]+=(l[0]-L[i*4])*k;L[i*4+1]+=(l[1]-L[i*4+1])*k});LT.needsUpdate=OT.needsUpdate=true;U.cd.value=s.d;U.cf.value.set(Math.sin(s.a*rad),Math.cos(s.a*rad));U.dm.value=dm??0;land.tick(time);
    const d=U.dpr.value;U.az.value=205-s.a+s.ox/(U.ppd.value/d);const RW=U.res.value.x/2,RH=U.res.value.y/2;U.hz.value=(H*.17+(s.t-3)*H*.0085-(s.y-2.75)*H*.022+s.oy*.4)*d;for(const{m,b}of BD){const x=(b.az-U.az.value+3780)%360-180,z=(b.k=='moon'?118:104)*d;m.position.set(x*U.ppd.value/RW,(U.hz.value+b.alt*U.ppd.value)/RH-1,0);m.scale.set(z/RW,z/RH,1);m.visible=Math.abs(m.position.x)<1.2;m.material.opacity=Math.min(1,Math.max(0,(b.alt-1)/4))*(.35+.65*(dm??1))}ren.clear();ren.render(bg,oc);ren.clearDepth();ren.render(sc,cam)}};return api
 };
