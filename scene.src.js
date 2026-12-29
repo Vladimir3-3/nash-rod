@@ -1,7 +1,7 @@
 import {makeLand} from './land.js';
 import {WebGLRenderer,Scene,PerspectiveCamera,OrthographicCamera,PlaneGeometry,Mesh,ShaderMaterial,TextureLoader,RepeatWrapping,ClampToEdgeWrapping,LinearFilter,Points,BufferGeometry,Float32BufferAttribute,AdditiveBlending,CubicBezierCurve3,DataTexture,RGBAFormat,FloatType,NearestFilter,Vector3,Vector2,Color,LineLoop,LineSegments,LineBasicMaterial,Group,BoxGeometry,MeshBasicMaterial,CanvasTexture,Sprite,SpriteMaterial,CylinderGeometry,DoubleSide,CircleGeometry,Shape,ExtrudeGeometry} from 'three';
 window.makeScene=function(cv,D){
- const ren=new WebGLRenderer({canvas:cv,antialias:(devicePixelRatio||1)<1.6,powerPreference:'high-performance'});ren.autoClear=false;
+ const ren=new WebGLRenderer({canvas:cv,antialias:(devicePixelRatio||1)<1.6||matchMedia("(pointer:coarse)").matches,powerPreference:'high-performance'});ren.autoClear=false;
  const bg=new Scene(),sc=new Scene(),oc=new OrthographicCamera(-1,1,1,-1,0,1),cam=new PerspectiveCamera(42,1,.1,100),TL=new TextureLoader(),V=(x,y,z)=>new Vector3(x,y,z);
  const tx=(u,rep=true)=>{const t=TL.load(u,()=>dirty=true);t.wrapS=rep?RepeatWrapping:ClampToEdgeWrapping;t.wrapT=ClampToEdgeWrapping;t.generateMipmaps=false;t.minFilter=t.magFilter=LinearFilter;return t};let dirty=true;
  const U={res:{value:new Vector2(1,1)},az:{value:180},hz:{value:100},ppd:{value:10},t:{value:0},dpr:{value:1},dm:{value:0},cd:{value:20},cf:{value:new Vector2(0,1)},kk:{value:1}};for(const k of['lo','mi','hi','hl','ms','is'])U[k]={value:new Vector3(1,1,1)};

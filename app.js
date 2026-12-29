@@ -175,9 +175,11 @@ function spread(dt){const A=ST.filter(n=>n.w>.12),pull=Math.exp(-dt*1.6);for(con
  const mx=1?(wide?26:18):wide?70:46,k=1-Math.exp(-dt*13);for(const n of ST){const d=Math.hypot(n.tx,n.ty),mz=NO[n.i].fx?mx+34:mx;if(d>mz){n.tx*=mz/d;n.ty*=mz/d}n.ox+=(n.tx-n.ox)*k;n.oy+=(n.ty-n.oy)*k}}
 const ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
 // Качество картинки подстраивается под устройство: если кадры не успевают, рисуем мельче, и запоминаем это до следующего раза
-const QK='rod-q2';let qv=(()=>{try{const v=+localStorage.getItem(QK);return v>=.36&&v<1?Math.min(1,v*1.12):1}catch{return 1}})(),qn=0,qb=0,qp=null,qs=false;
+const QK='rod-q3';let qv=(()=>{try{const v=+localStorage.getItem(QK);return v>=.36&&v<1?Math.min(1,v*1.12):1}catch{return 1}})(),qn=0,qb=0,qp=null,qs=false;
 function setQ(k){qv=k;S3.quality(k);ND.cap?.(k<.62?1.4:2);try{localStorage.setItem(QK,k.toFixed(2))}catch{}}
-function pace(raw,act){if(qs||raw>400||document.hidden)return;const want=act?19:62;qb+=raw/want;if(++qn<26)return;const over=qb/qn;qn=qb=0;
+let q0=0,qg=0,qu=null,qt=1;// первые секунды идёт загрузка, по ним не судим; если всё гладко, чёткость возвращается
+function pace(raw,act){if(raw>400||document.hidden)return;const nw=performance.now();q0||=nw;if(nw-q0<4500)return;const want=act?19:62;qb+=raw/want;if(++qn<26)return;const over=qb/qn;qn=qb=0;
+ if(qu!=null&&over>1.15){qt=qu;setQ(qu);qu=null;qg=-20;return}if(act&&over<1.02&&qv<qt){if(++qg>=3){qg=0;qu=qv;setQ(Math.min(qt,qv*1.28))}return}qg=Math.min(qg,0);if(qs)return;
  if(qp&&over>qp.over*.93){setQ(qp.k);qs=true;return}if(over<1.12||qv<=.37){qp=null;return}qp={k:qv,over};setQ(Math.max(.36,qv*Math.min(.88,Math.max(.6,Math.sqrt(1/over)))))}
 function tick(t){requestAnimationFrame(tick);if(!live||document.hidden){last=t;return}const raw=t-last,dt=Math.min(.05,raw/1000||.016);
  let mv=!!drag||spin||va||vt||ND.dirty;for(const p in cur)if(Math.abs(goal[p]-cur[p])>(p=='ox'||p=='oy'?.3:.004))mv=true;if(t-moveT<1600||Math.abs(vg-(vil?0:1))>.01)mv=true;if(mv)was=t;const act=t-was<700,gap=act?0:t-was<4e4?46:95;if(!act&&t-shown<gap)return;last=t;shown=t;
